@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { h, openModal, toast } from './dom.js';
 import { MiniViewer } from './viewer3d.js';
+import { noise3 } from '../world/noise.js';
 
 /**
  * ANATOMICAL MODE – an external, rotatable SCHEMATIC model of the heart and
@@ -50,8 +51,8 @@ function chamber({ outer, inner, cut, colour = MUSCLE, name }) {
   const phiStart = cut ? Math.PI / 2 : 0, phiLen = cut ? Math.PI : Math.PI * 2;
   const mat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.75, side: THREE.DoubleSide });
   const innerMat = new THREE.MeshStandardMaterial({ color: 0x6e2228, roughness: 0.85, side: THREE.DoubleSide });
-  g.add(new THREE.Mesh(new THREE.LatheGeometry(outer, 40, phiStart, phiLen), mat));
-  g.add(new THREE.Mesh(new THREE.LatheGeometry(inner, 40, phiStart, phiLen), innerMat));
+  g.add(new THREE.Mesh(irregular(new THREE.LatheGeometry(outer, 40, phiStart, phiLen), name), mat));
+  g.add(new THREE.Mesh(irregular(new THREE.LatheGeometry(inner, 40, phiStart, phiLen), name), innerMat));
   if (cut) {
     const shape = new THREE.Shape();
     outer.forEach((p, i) => (i ? shape.lineTo(p.x, p.y) : shape.moveTo(p.x, p.y)));
@@ -62,6 +63,38 @@ function chamber({ outer, inner, cut, colour = MUSCLE, name }) {
     const b = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12), cutMat); b.scale.x = -1;
     g.add(a, b);
   }
+  return g;
+}
+
+/**
+ * Make a surface of revolution less regular: a gentle, noise-driven bulge that
+ * fades to nothing on the cut plane (z = 0), so the cut faces still fit.
+ */
+function irregular(g, name) {
+  const p = g.attributes.position, seed = name.charCodeAt(0) * 0.37 + name.length;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
+    if (r < 1e-4) continue;
+    const w = (z / r) * (z / r);
+    const f = 1 + w * (0.12 * noise3(x * 0.9 + seed, y * 0.7, z * 0.9) + 0.05 * Math.sin(Math.atan2(x, z) * 3 + y + seed));
+    p.setXYZ(i, x * f, y, z * f);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** a lung lobe: a squashed, slightly lumpy sphere */
+function lobe(c, sx, sy, sz, seed, notch = 0) {
+  const g = new THREE.SphereGeometry(1, 30, 22), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = 1 + 0.06 * noise3(x * 1.6 + seed, y * 1.6, z * 1.6);
+    x *= sx * n; y *= sy * n; z *= sz * n;
+    // cardiac notch: the left lung is hollowed where the heart lies against it
+    if (notch && x < 0) x *= 1 - notch * Math.exp(-((y + 0.2) ** 2) / 0.5);
+    p.setXYZ(i, x + c.x, y + c.y, z + c.z);
+  }
+  g.computeVertexNormals();
   return g;
 }
 
@@ -90,6 +123,13 @@ function buildModel(cut) {
     inner: lathePts(t => [(R - 0.09) * Math.sin(t * Math.PI), -(R - 0.09) * 0.85 * Math.cos(t * Math.PI)]) });
   const RA = atrium('ra', 0.82); RA.position.set(-1.35, 1.9, 0); root.add(RA);
   const LA = atrium('la', 0.72); LA.position.set(1.1, 2.05, -0.25); root.add(LA);
+  // auricles: small ear-shaped pouches on each atrium
+  [[RA, -0.62, 0.35, 0.45], [LA, 0.55, 0.3, 0.42]].forEach(([A, x, y, z]) => {
+    const g = lobe(V(0, 0, 0), 0.34, 0.22, 0.3, x * 7);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: MUSCLE, roughness: 0.75 }));
+    m.position.set(x, y, z); m.rotation.z = x < 0 ? 0.5 : -0.5; A.add(m);
+  });
+  [LV, RV, RA, LA].forEach(c => c.traverse(o => { o.userData.reg = c.name; o.userData.heart = true; }));
 
   // --- valves (rings) between atria/ventricles and at artery exits
   const ring = (p, r, axis) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 8, 32), new THREE.MeshStandardMaterial({ color: 0xead8c8, roughness: 0.6 })); m.position.copy(p); m.lookAt(p.clone().add(axis)); root.add(m); return m; };
@@ -97,25 +137,34 @@ function buildModel(cut) {
   ring(V(-0.5, 1.35, 0.35), 0.3, V(0.2, 1, 0.2)); ring(V(0.3, 1.5, 0.15), 0.32, V(0, 1, 0));
 
   // --- great vessels
-  root.add(tube([V(-1.45, 4.6, 0), V(-1.42, 3.4, 0), V(-1.38, 2.5, 0)], 0.3, VESSEL_V));       // vena cava from head and arms
-  root.add(tube(PATH.vc, 0.33, VESSEL_V));                                                    // vena cava from lower body
-  root.add(tube(PATH.vein, 0.2, VESSEL_V));                                                   // leg vein
-  root.add(tube(PATH.pa.slice(0, 3).concat([V(-1.7, 3.3, -0.2)]), 0.34, VESSEL_V));            // pulmonary artery → right lung
-  root.add(tube([V(-0.4, 2.9, 0.35), V(0.6, 3.15, -0.1), V(2.3, 3.1, -0.4)], 0.28, VESSEL_V)); // → left lung
-  root.add(tube(PATH.pv, 0.2, VESSEL_V * 0 + 0x9a3a46));                                      // pulmonary vein
-  root.add(tube([V(2.6, 1.95, -0.6), V(1.6, 2.15, -0.8), V(1.15, 2.1, -0.6)], 0.2, 0x9a3a46)); // pulmonary vein from left lung
-  root.add(tube(PATH.aorta, 0.38, VESSEL_A, 80));                                             // aorta
-  [[0.45, 3.5, 0.0], [0.8, 3.62, -0.25], [1.15, 3.5, -0.45]].forEach(([x, y, z], i) => root.add(tube([V(x, y, z), V(x - 0.05, y + 0.6, z), V(x - 0.1 + i * 0.1, y + 1.2, z)], 0.11, VESSEL_A, 10)));
-  root.add(tube(COR_PATH, 0.075, 0xd0505a, 30));                                              // coronary artery
-  root.add(tube([V(0.3, 1.62, 0.1), V(-0.4, 1.45, 0.9), V(-1.2, 0.6, 1.0)], 0.06, 0xd0505a, 20)); // other coronary artery
+  const add = (m, reg) => { m.userData.reg = reg; root.add(m); return m; };
+  add(tube([V(-1.45, 4.6, 0), V(-1.42, 3.4, 0), V(-1.38, 2.5, 0)], 0.3, VESSEL_V), 'vc');       // vena cava from head and arms
+  add(tube(PATH.vc, 0.33, VESSEL_V), 'vc');                                                    // vena cava from lower body
+  add(tube(PATH.vein, 0.2, VESSEL_V), 'vein');                                                 // leg vein
+  add(tube(PATH.pa.slice(0, 3).concat([V(-1.7, 3.3, -0.2)]), 0.34, VESSEL_V), 'pa');           // pulmonary artery → right lung
+  add(tube([V(-0.4, 2.9, 0.35), V(0.6, 3.15, -0.1), V(2.3, 3.1, -0.4)], 0.28, VESSEL_V), 'pa'); // → left lung
+  add(tube(PATH.pv, 0.2, 0x9a3a46), 'pv');                                                     // pulmonary vein
+  add(tube([V(2.6, 1.95, -0.6), V(1.6, 2.15, -0.8), V(1.15, 2.1, -0.6)], 0.2, 0x9a3a46), 'pv'); // pulmonary vein from left lung
+  add(tube(PATH.aorta, 0.38, VESSEL_A, 80), 'aorta');                                          // aorta
+  [[0.45, 3.5, 0.0], [0.8, 3.62, -0.25], [1.15, 3.5, -0.45]].forEach(([x, y, z], i) => add(tube([V(x, y, z), V(x - 0.05, y + 0.6, z), V(x - 0.1 + i * 0.1, y + 1.2, z)], 0.11, VESSEL_A, 10), 'aorta'));
+  add(tube(COR_PATH, 0.075, 0xd0505a, 30), 'coronary');                                        // coronary artery
+  add(tube([V(0.3, 1.62, 0.1), V(-0.4, 1.45, 0.9), V(-1.2, 0.6, 1.0)], 0.06, 0xd0505a, 20), 'coronary'); // other coronary artery
 
   // --- lungs (simplified) and body tissues
-  const lungMat = new THREE.MeshStandardMaterial({ color: 0xe9b7bd, roughness: 0.9, transparent: true, opacity: 0.32, depthWrite: false });
-  [[-3.4, 2.7], [3.4, 2.7]].forEach(([x, y]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), lungMat); m.scale.set(0.95, 1.5, 0.7); m.position.set(x, y, -0.9); m.renderOrder = 2; root.add(m); });
-  root.add(tube(PATH.lung, 0.07, 0xc0505e, 30));
+  // lungs: three lobes on the right lung (viewer's left), two on the left lung with a notch for the heart
+  const lungMat = new THREE.MeshStandardMaterial({ color: 0xf0c2c6, roughness: 0.9, transparent: true, opacity: 0.5, depthWrite: false });
+  const lobes = [
+    lobe(V(-3.3, 3.75, -0.9), 0.9, 0.75, 0.7, 1), lobe(V(-3.55, 2.75, -0.55), 0.85, 0.45, 0.6, 2), lobe(V(-3.45, 1.85, -1.0), 1.0, 0.75, 0.75, 3),
+    lobe(V(3.3, 3.5, -0.9), 0.85, 0.95, 0.7, 4), lobe(V(3.4, 2.0, -0.95), 0.95, 0.8, 0.75, 5, 0.35)];
+  lobes.forEach(g => { const m = new THREE.Mesh(g, lungMat); m.renderOrder = 2; m.userData.reg = 'lung'; root.add(m); });
+  // airways: trachea and the two main bronchi (pale, ringed with cartilage)
+  const airMat = new THREE.MeshStandardMaterial({ color: 0xe2d6c8, roughness: 0.8 });
+  [[V(0, 6.4, -1.2), V(0, 5.3, -1.2), V(0, 4.6, -1.2)], [V(0, 4.6, -1.2), V(-1.4, 4.2, -1.1), V(-2.9, 3.9, -0.95)], [V(0, 4.6, -1.2), V(1.4, 4.1, -1.1), V(2.9, 3.7, -0.95)]]
+    .forEach((pts, i) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, i ? 0.17 : 0.24, 12), airMat); m.userData.reg = 'airway'; root.add(m); });
+  add(tube(PATH.lung, 0.07, 0xc0505e, 30), 'lung');
   const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 1.2), new THREE.MeshStandardMaterial({ color: 0xd4a296, roughness: 0.9, transparent: true, opacity: 0.45, depthWrite: false }));
-  body.position.set(0.3, -6.55, 0.1); body.renderOrder = 2; root.add(body);
-  root.add(tube(PATH.syscap, 0.07, 0xc0505e, 30));
+  body.position.set(0.3, -6.55, 0.1); body.renderOrder = 2; add(body, 'syscap');
+  add(tube(PATH.syscap, 0.07, 0xc0505e, 30), 'syscap');
   // valves in the leg vein
   [0.55, 0.85].forEach(f => { const c = new THREE.CatmullRomCurve3(PATH.vein); const p = c.getPoint(f); ring(p, 0.2, c.getTangent(f)); });
   // natural pacemaker in the right atrium wall
@@ -128,6 +177,7 @@ function buildModel(cut) {
   anchor('Pulmonary vein', V(-0.3, 2.25, -1.0)); anchor('Vena cava', V(-1.95, -2.2, 0.15)); anchor('Coronary artery', V(1.05, 0.3, 1.3));
   anchor('Lungs', V(-3.3, 4.2, -0.5)); anchor('Body tissues (capillaries)', V(0.3, -7.2, 0.4)); anchor('Leg vein with valves', V(-1.9, -6.0, 0.4));
   anchor('Natural pacemaker', pm.position.clone().add(V(-0.55, 0.15, 0)));
+  anchor('Trachea (windpipe)', V(0, 5.9, -1.2));
   return { root, anchors, pacemaker: pm };
 }
 
@@ -154,17 +204,21 @@ export function openAnatomy(app) {
   app.anatomyOpen = true;
   app.suspended = true; // pause the immersive renderer while this view is open
   app.nav.exitLock();
-  const s = { cut: true, labels: true, arrows: true, view: 'heart' };
+  const s = { cut: true, labels: true, arrows: true, transparent: false, circuit: 'both', view: 'heart' };
   const box = h('div', { class: 'viewer anat-viewer' });
   const status = h('p', { class: 'anat-where', 'aria-live': 'polite' });
   const btn = (label, key, title) => {
     const b = h('button', { class: 'btn small', 'aria-pressed': String(!!s[key]), title, onclick: () => { s[key] = !s[key]; b.setAttribute('aria-pressed', String(!!s[key])); apply(); } }, label);
     return b;
   };
+  const CIRCUITS = { both: 'Both circuits', pulmonary: 'Pulmonary circuit', systemic: 'Systemic circuit' };
+  const circuitBtn = h('button', { class: 'btn small', title: 'Show the pulmonary circuit (heart → lungs → heart), the systemic circuit (heart → body → heart), or both',
+    onclick: () => { const k = Object.keys(CIRCUITS); s.circuit = k[(k.indexOf(s.circuit) + 1) % k.length]; circuitBtn.textContent = '⇄ ' + CIRCUITS[s.circuit]; apply(); } }, '⇄ Both circuits');
   const viewBtn = (label, v) => h('button', { class: 'btn small', onclick: () => { s.view = v; frameView(); } }, label);
   const tools = h('div', { class: 'anat-tools' },
     btn('Cutaway', 'cut', 'Show the inside of the heart: cut through the front of the chambers'),
-    btn('Labels', 'labels', 'Show or hide labels'), btn('Flow arrows', 'arrows', 'Show the direction of blood flow'),
+    btn('Transparent heart', 'transparent', 'Make the heart muscle see-through to follow the blood inside'),
+    btn('Labels', 'labels', 'Show or hide labels'), btn('Flow arrows', 'arrows', 'Show the direction of blood flow'), circuitBtn,
     viewBtn('Heart', 'heart'), viewBtn('Whole circulation', 'all'),
     h('button', { class: 'btn primary small', onclick: () => m.close() }, '◀ Return to immersive view'));
   const legend = h('p', { class: 'small muted anat-legend' },
@@ -196,23 +250,56 @@ export function openAnatomy(app) {
   let labelObjs = [];
   function apply() {
     if (model) { group.remove(model.root); model.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
-    labelObjs.forEach(l => l.el.remove()); viewer.labels = viewer.labels.filter(l => !labelObjs.includes(l)); labelObjs = [];
+    labelObjs.forEach(l => { l.el.remove(); l.line?.remove(); l.dot?.remove(); }); viewer.labels = viewer.labels.filter(l => !labelObjs.includes(l)); labelObjs = [];
     model = buildModel(s.cut); group.add(model.root);
     // labels in priority order: chambers first, so they win when labels would overlap
     if (s.labels) Object.entries(model.anchors).forEach(([name, o]) => labelObjs.push(viewer.addLabel(name, o)));
     if (s.labels && s.cut) labelObjs.push(viewer.addLabel('Thick muscular wall', model.anchors['Left ventricle'], V(0.15, -0.9, -0.3)));
     arrows.visible = s.arrows;
+    // transparency, circuit filter and highlight of the structure the pupil is in
+    hl.length = 0;
+    model.root.traverse(o => {
+      if (!o.isMesh) return;
+      const mat = o.material, reg = o.userData.reg;
+      if (mat.userData.base == null) mat.userData.base = { opacity: mat.opacity, transparent: mat.transparent, depthWrite: mat.depthWrite };
+      const B = mat.userData.base;
+      let op = B.opacity;
+      if (o.userData.heart && s.transparent) op = Math.min(op, 0.28);
+      if (reg && !inCircuit(reg)) op = Math.min(op, 0.12);
+      mat.opacity = op; mat.transparent = B.transparent || op < 1; mat.depthWrite = B.depthWrite && op >= 1;
+      if (reg && reg === pos.reg && mat.emissive) hl.push(mat);
+    });
   }
+  const PULM = new Set(['rv', 'pa', 'lung', 'pv', 'la', 'airway']), SYS = new Set(['lv', 'aorta', 'syscap', 'vein', 'vc', 'ra', 'coronary']);
+  const inCircuit = (reg) => s.circuit === 'both' || (s.circuit === 'pulmonary' ? PULM : SYS).has(reg);
+  const hl = [];
   function frameView() {
     if (s.view === 'heart') { group.position.set(0, -0.9, 0); viewer.dist = 8.5; }
-    else { group.position.set(0, 1.4, 0); viewer.dist = 15; }
+    else { group.position.set(0, 0.4, 0); viewer.dist = 17.5; }
   }
+  let pos = { reg: null };
   apply(); frameView();
   // declutter: after the viewer positions labels, hide any that overlap one
   // placed earlier ("You are here" is always placed first)
   const baseRender = viewer.render.bind(viewer);
+  const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); lines.setAttribute('class', 'anat-lines'); lines.setAttribute('aria-hidden', 'true');
+  box.append(lines);
+  const _cv = new THREE.Vector3();
   viewer.render = () => {
     baseRender();
+    // leader lines: push each label outwards from the middle of the model, joined to its structure by a line
+    const W = box.clientWidth, H = box.clientHeight;
+    group.localToWorld(_cv.set(0, s.view === 'heart' ? 1 : -1, 0)).project(viewer.camera);
+    const cx = (_cv.x * 0.5 + 0.5) * W, cy = (-_cv.y * 0.5 + 0.5) * H;
+    viewer.labels.forEach(L => {
+      if (L === youLabel) return;
+      if (!L.line) { L.line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); L.dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); L.dot.setAttribute('r', '3'); lines.append(L.line, L.dot); }
+      const ax = parseFloat(L.el.style.left), ay = parseFloat(L.el.style.top);
+      if (L.el.style.display === 'none' || !isFinite(ax)) { L.line.style.display = L.dot.style.display = 'none'; L.ax = null; return; }
+      let dx = ax - cx, dy = ay - cy; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      const lx = Math.max(60, Math.min(W - 60, ax + dx * 58)), ly = Math.max(14, Math.min(H - 14, ay + dy * 40));
+      L.el.style.left = lx + 'px'; L.el.style.top = ly + 'px'; L.ax = ax; L.ay = ay;
+    });
     const placed = [];
     const order = [youLabel, ...viewer.labels.filter(l => l !== youLabel)];
     for (const L of order) {
@@ -222,6 +309,14 @@ export function openAnatomy(app) {
       if (placed.some(p => r.x0 < p.x1 && r.x1 > p.x0 && r.y0 < p.y1 && r.y1 > p.y0)) { L.el.style.display = 'none'; continue; }
       placed.push(r);
     }
+    viewer.labels.forEach(L => {
+      if (!L.line) return;
+      const on = L.el.style.display !== 'none' && L.ax != null;
+      L.line.style.display = L.dot.style.display = on ? '' : 'none';
+      if (!on) return;
+      L.line.setAttribute('x1', L.ax); L.line.setAttribute('y1', L.ay); L.line.setAttribute('x2', L.el.style.left); L.line.setAttribute('y2', L.el.style.top);
+      L.dot.setAttribute('cx', L.ax); L.dot.setAttribute('cy', L.ay);
+    });
   };
 
   // where is the pupil?
@@ -244,8 +339,9 @@ export function openAnatomy(app) {
     }
     return { p, label, reg };
   };
-  const pos = where();
+  pos = where();
   marker.position.copy(pos.p);
+  apply();
   status.textContent = `You are ${pos.label}. Drag to rotate, scroll to zoom. Use “Cutaway” to see inside the chambers.`;
   if (['lung', 'syscap', 'vein', 'pa', 'aorta', 'pv'].includes(pos.reg)) { s.view = 'all'; frameView(); }
 
@@ -256,14 +352,18 @@ export function openAnatomy(app) {
     const pulse = 1 + 0.15 * Math.sin(time * 4);
     halo.scale.setScalar(reduced ? 1 : pulse); halo.quaternion.copy(viewer.camera.quaternion);
     if (model) model.pacemaker.material.emissiveIntensity = (time % 1) < 0.15 ? 1.4 : 0.3;
+    // the structure you are in glows gently
+    const glow = reduced ? 0.55 : 0.4 + 0.25 * Math.sin(time * 3);
+    hl.forEach(mm => { mm.emissive.setHex(0x1a7f74); mm.emissiveIntensity = glow; });
     if (!arrows.visible) return;
     const off = reduced ? 0 : (time * 0.04) % (1 / N);
     for (let i = 0; i < N; i++) {
       const tt = (i / N + off) % 1;
       route.curve.getPoint(tt, _p); route.curve.getTangent(tt, _t);
       _q.setFromUnitVectors(Z, _t);
-      _m.compose(_p, _q, _s); arrows.setMatrixAt(i, _m);
       const reg = route.regionOfT(tt), ox = OXY[reg];
+      _s.setScalar(inCircuit(reg) ? 1 : 0.0001);
+      _m.compose(_p, _q, _s); arrows.setMatrixAt(i, _m);
       let o = Array.isArray(ox) ? null : ox;
       if (o === null) { const [t0, t1] = route.regionRange[reg]; const f = (tt - t0) / Math.max(1e-6, t1 - t0); o = ox[0] + (ox[1] - ox[0]) * f; }
       _c.copy(C_DEOXY).lerp(C_OXY, o); arrows.setColorAt(i, _c);

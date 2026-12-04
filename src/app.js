@@ -1,3 +1,5 @@
+import { openCrossSection } from './ui/crosssection.js';
+import { ScaleHud } from './ui/scale.js';
 import { FieldTasks } from './ui/fieldtasks.js';
 import { EXPEDITIONS, expeditionOf } from './content/expeditions.js';
 import { openAnatomy } from './ui/anatomy.js';
@@ -76,6 +78,8 @@ export class App {
     this.nav.teleportToStop(start);
     this.renderNavbar();
     this.fieldTasks = new FieldTasks(this);
+    this.scaleHud = new ScaleHud(this);
+    document.getElementById('btn-xsec').addEventListener('click', () => openCrossSection(this, this.lastRegion === 'lung' ? 'lung' : 'tissue'));
     this.applyExpedition(false);
     this.renderPanel();
     this.updateProgress();
@@ -192,6 +196,7 @@ export class App {
       if (e.code === 'KeyE' || (e.code === 'Enter' && this.nav.locked)) { if (this.hotspots.target) { e.preventDefault(); this.nav.exitLock(); this.hotspots.openTarget(); } }
       else if (e.code === 'KeyH') this.openHelp();
       else if (e.code === 'KeyV' && !e.repeat) { this.nav.exitLock(); openAnatomy(this); }
+      else if (e.code === 'KeyB' && !e.repeat) this.scaleHud.togglePause();
       else if (e.code === 'KeyM') document.getElementById('btn-mm').click();
       else if (e.code === 'KeyG' && !e.repeat) this.setMode(this.nav.mode === 'guided' ? 'free' : 'guided');
       else if (this.nav.mode === 'guided' && e.code === 'KeyN') this.next();
@@ -393,7 +398,7 @@ export class App {
         row('Free exploration', 'W A S D or arrow keys to move; R / Space up; F / C down; hold Shift to go faster.'),
         row('Looking around', 'Click the view to lock the mouse (Esc releases it), or drag with the mouse. Keyboard: I J K L.'),
         row('Hotspots', 'Select a glowing + marker. With the mouse locked, aim at it and press E.'),
-        row('Other keys', 'G switch mode · M map · H help · Esc close a panel or release the mouse.'))),
+        row('Other keys', 'G switch mode · M map · H help · V anatomical view · B pause or resume the biology · Esc close a panel or release the mouse.'))),
       h('h3', {}, 'Reading what you see'),
       h('ul', {},
         h('li', {}, 'Bright red cells = oxygenated blood; dark red cells = deoxygenated blood. Blood is never blue – blue appears only on the schematic map as a colour code.'),
@@ -487,6 +492,7 @@ export class App {
     this.world.update(dt, time, this.camera.position, this.nav.track, this.settings.data);
     const target = this.hotspots.update(time, this.nav.track);
     this.fieldTasks?.update(dt);
+    this.scaleHud?.update();
     const prompt = document.getElementById('interact-prompt');
     if (this.nav.locked && target) { prompt.hidden = false; prompt.textContent = `Press E to examine: ${target.def.title}`; }
     else if (!prompt.hidden) prompt.hidden = true;
@@ -501,6 +507,7 @@ export class App {
       b.textContent = BLOOD_LABEL[info.blood]; b.className = 'chip blood ' + (info.blood === 'oxy' || info.blood === 'unloading' ? 'oxy' : 'deoxy');
       document.getElementById('legend').hidden = !(['lung', 'syscap', 'myo'].includes(reg) && this.settings.get('showMolecules'));
       document.getElementById('legend-glucose').hidden = !['syscap', 'myo'].includes(reg);
+      document.getElementById('legend-fluid').hidden = !['syscap', 'myo'].includes(reg);
     }
     this.audio.update(reg, heart);
     // performance watchdog

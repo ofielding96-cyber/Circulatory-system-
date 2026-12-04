@@ -145,6 +145,24 @@ export class FlowSystem {
     // single file: cells in capillaries keep a minimum gap from the cell ahead
     this.narrow = new Uint8Array(count); this.show = new Float32Array(count).fill(1); this.want = new Uint8Array(count).fill(1);
     this._order = [];
+    this.sizeMul = 1; // drawn size of cells for the current viewing scale
+    // lanes: fixed (angle, radius) slots across the vessel. Cells in the same
+    // lane move at the same speed and are spawned apart, so cells rarely
+    // pass through one another.
+    this.lanes = [];
+    const K = 4;
+    for (let k = 0; k < K; k++) {
+      const n = 3 * (2 * k + 1), rad = 0.95 * Math.sqrt((k + 0.5) / K), off = this.rand() * Math.PI * 2;
+      for (let j = 0; j < n; j++) this.lanes.push({ rad, ang: off + j / n * Math.PI * 2 + (this.rand() - 0.5) * 0.25 / n });
+    }
+    this.lane = new Int16Array(count).fill(-1);
+  }
+
+  /** true if another cell in lane L is within one spacing of arclength s */
+  laneBusy(i, L, s) {
+    const gap = 2.6 * this.cellRadius * Math.max(0.5, this.sizeMul);
+    for (let j = 0; j < this.count; j++) if (j !== i && this.lane[j] === L && Math.abs(this.cl.wrapDelta ? this.cl.wrapDelta(this.s[j] - s) : this.s[j] - s) < gap) return true;
+    return false;
   }
 
   /**
@@ -183,10 +201,20 @@ export class FlowSystem {
   }
 
   init(i, camS, uniform) {
-    this.s[i] = this.spawnS(camS, uniform);
-    this.ang[i] = this.rand() * Math.PI * 2;
     const rr = this.rand();
-    this.rad[i] = this.wallBias > 0 ? 0.75 + 0.25 * rr : Math.sqrt(rr) * 0.95;
+    if (this.wallBias > 0) {
+      this.s[i] = this.spawnS(camS, uniform);
+      this.ang[i] = this.rand() * Math.PI * 2;
+      this.rad[i] = 0.75 + 0.25 * rr;
+    } else {
+      // choose a lane and a position along it that is clear of other cells
+      const L = Math.floor(rr * this.lanes.length) % this.lanes.length;
+      let s = this.spawnS(camS, uniform);
+      for (let t = 0; t < 4 && this.laneBusy(i, L, s); t++) s = this.spawnS(camS, uniform);
+      this.s[i] = s; this.lane[i] = L;
+      this.ang[i] = this.lanes[L].ang; this.rad[i] = this.lanes[L].rad;
+    }
+    if (this.seeded) this.show[i] = 0; // fade in (avoids popping into a capillary queue)
     this.rot[i] = this.rand() * Math.PI * 2;
     this.spin[i] = (this.rand() - 0.5) * 2.2;
     this.scale[i] = 0.9 + this.rand() * 0.2;
@@ -196,7 +224,10 @@ export class FlowSystem {
 
   update(dt, camS, heart, camPos = null, hideR = 1.15, zones = null) {
     const hide2 = hideR * hideR;
-    if (!this.seeded) this.reseed(camS);
+    if (!this.seeded) { this.reseed(camS); this._prevActive = this.active; }
+    // cells switched back on (when the viewing scale changes) start somewhere fresh and fade in
+    if (this.active > (this._prevActive ?? this.active)) for (let i = this._prevActive; i < this.active; i++) { this.init(i, camS, true); this.show[i] = 0; }
+    this._prevActive = this.active;
     if (this.kind === 'rbc') this.queueCapillaries(dt);
     const cl = this.cl, smp = this.smp;
     for (let i = 0; i < this.active; i++) {
@@ -219,7 +250,7 @@ export class FlowSystem {
       if (this.radiusFn) r = this.radiusFn(this.s[i], r);
       // keep cells inside flattened veins and the crescent-shaped right ventricle
       if (smp.shape) r *= 1 - smp.shape.x - 0.38 * Math.abs(smp.shape.z) - 0.1 * smp.shape.w;
-      let sc = this.scale[i];
+      let sc = this.scale[i] * this.sizeMul;
       const room = r - this.cellRadius * sc * 1.05;
       if (room < 0) sc *= Math.max(0.35, (r / (this.cellRadius * 1.05)));
       // on the centre line in capillaries

@@ -167,12 +167,12 @@ export class FieldTasks {
           app.camera.getWorldDirection(_d);
           ok = _d.dot(smp.tan) > 0.85;
         }
-      } else if (t.kind === 'stay') ok = app.world.regionName(app.nav.track) === 'syscap' && !app.flying;
+      } else if (t.kind === 'stay') ok = app.world.regionName(app.nav.track) === 'syscap' && !app.flying && !app.world.bioPaused;
       const hold = this.hold[t.id] = ok ? (this.hold[t.id] || 0) + dt : (t.kind === 'stay' ? (this.hold[t.id] || 0) : 0);
       this.setBar(ui, hold / t.hold);
       const msg = t.kind === 'aim' ? (ok ? 'On target – hold steady…' : 'Not on target yet.')
         : t.kind === 'face' ? (ok ? 'Facing downstream – hold it…' : 'Not facing the direction of flow yet.')
-          : (ok ? `Observing… ${Math.max(0, Math.ceil(t.hold - hold))} s` : 'Enter the capillary to observe.');
+          : (ok ? `Observing… ${Math.max(0, Math.ceil(t.hold - hold))} s` : (app.world.bioPaused ? 'Biology is paused – resume it to watch exchange.' : 'Enter the capillary to observe.'));
       if (ui.status.textContent !== msg) ui.status.textContent = msg;
       if (hold >= t.hold) this.complete(ui);
     }
