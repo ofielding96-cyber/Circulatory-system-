@@ -8,6 +8,7 @@ import { makeLiningTexture, makeStriationTexture, makeGlowTexture } from './text
 import { Valves } from './valves.js';
 import { FlowSystem, makeRBCGeometry, makeRBCMaterial, makeWBCGeometry, makePlateletGeometry, RBC_RADIUS } from './cells.js';
 import { ExchangeParticles } from './exchange.js';
+import { buildTrabeculae, buildWallWindow, freeWallAngle } from './heartdetail.js';
 import { noise3, rng } from './noise.js';
 import { heart } from '../core/heart.js';
 
@@ -21,7 +22,7 @@ export const QUALITY = {
 const FOG = {
   vein: 0x2b0b10, vc: 0x2d0b0f, ra: 0x320c10, rv: 0x330c10, pa: 0x360d11,
   lung: 0x4a2a33, pv: 0x420d10, la: 0x430d10, lv: 0x420d10, aorta: 0x470e11,
-  syscap: 0x452128, coronary: 0x450e11, myo: 0x452128
+  syscap: 0x4b3226, coronary: 0x450e11, myo: 0x4b3226 // capillary beds: straw-tinted tissue fluid around the cells
 };
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
@@ -78,8 +79,14 @@ export class World {
 
     progress(0.2, 'Building vessel and chamber walls…');
     this.planBranches();
+    // wall-thickness windows cut through the free wall of each ventricle
+    // (depth in world units: left ventricle about three times the right)
+    this.wallWindows = [{ id: 'rv', cp: 11.75, depth: 0.85 }, { id: 'lv', cp: 34.85, depth: 2.6 }].map(w => {
+      const sw = this.main.sAtCp(w.cp), th = freeWallAngle(this.main, sw).th;
+      return { ...w, s: sw, th, ...buildWallWindow(this.main, sw, th, w.depth) };
+    });
     this.wallMat = this.track(makeWallMaterial({ map: this.liningTex, key: 'main',
-      holes: [{ c: this.junction.ostium.clone(), r: 1.45 }, ...this.branches.map(b => ({ c: b.mouth, r: b.r * 1.08 }))] }));
+      holes: [{ c: this.junction.ostium.clone(), r: 1.45 }, ...this.branches.map(b => ({ c: b.mouth, r: b.r * 1.08 })), ...this.wallWindows.map(w => w.hole)] }));
     // capillary walls: a single thin layer of endothelial cells – mostly see-through,
     // with a rim that outlines the tube, so surrounding alveoli / body cells are visible
     this.capMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.2, rim: 0xffb0b8, rimStrength: 0.35, key: 'cap' }));
@@ -117,6 +124,7 @@ export class World {
     await nextFrame();
     this.valves = new Valves(this.main, this.qualityName);
     this.root.add(this.valves.group);
+    this.buildHeartDetail();
 
     progress(0.58, 'Inflating alveoli…');
     await nextFrame();
@@ -139,6 +147,22 @@ export class World {
     this.scene.background = this.fogColor.clone();
     progress(0.92, 'Calibrating instruments…');
     await nextFrame();
+  }
+
+  // ---------- heart chamber detail ----------
+  buildHeartDetail() {
+    const hi = this.qualityName !== 'low';
+    const mat = this.track(makeWallMaterial({ key: 'heartdetail' }));
+    mat.roughness = 0.62;
+    const S = (c) => this.main.sAtCp(c);
+    [[10.6, 13.4, 'rv', [0.4, 0.1, 0.11]], [33.6, 36.5, 'lv', [0.42, 0.09, 0.1]]].forEach(([a, b, id, col], k) => {
+      const avoid = [...this.wallWindows.map(w => ({ p: w.mouth, r: 3.2 })), ...this.valves.items.map(v => ({ p: v.C, r: v.R * 0.85 }))];
+      const g = buildTrabeculae(this.main, S(a), S(b), { count: hi ? 70 : 30, seed: 31 + k, colour: col, avoid });
+      if (g) { this.track(g); this.root.add(new THREE.Mesh(g, mat)); }
+    });
+    const winMat = this.track(makeWallMaterial({ key: 'window' }));
+    winMat.side = THREE.DoubleSide; winMat.roughness = 0.8;
+    this.wallWindows.forEach(w => { this.track(w.geometry); this.root.add(new THREE.Mesh(w.geometry, winMat)); });
   }
 
   // ---------- side branches ----------
@@ -223,14 +247,34 @@ export class World {
         v.multiplyScalar(1 + n).add(a.c); p.setXYZ(k, v.x, v.y, v.z);
       }
       g.computeVertexNormals(); geos.push(g);
-      // capillary network over each alveolus (decorative, not navigable)
-      for (let k = 0; k < 3; k++) {
+      // dense, branching capillary "basket" over each alveolus (decorative, not navigable):
+      // meandering vessels with side branches joining their neighbours
+      const arcs = this.qualityName === 'low' ? 4 : 7, segs = this.qualityName === 'low' ? 10 : 14;
+      const onSphere = (v) => v.normalize().multiplyScalar(a.r + 0.04).add(a.c);
+      const arcPts = [];
+      for (let k = 0; k < arcs; k++) {
         const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
         const start = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(axis).normalize();
-        const pts = [];
-        const span = 1.4 + rand() * 1.4;
-        for (let t = 0; t <= 10; t++) pts.push(start.clone().applyAxisAngle(axis, span * t / 10).multiplyScalar(a.r + 0.05).add(a.c));
-        netGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.065, 5));
+        const span = 1.8 + rand() * 1.6, pts = [];
+        for (let t = 0; t <= 10; t++) {
+          const d = start.clone().applyAxisAngle(axis, span * t / 10);
+          d.addScaledVector(axis, 0.12 * Math.sin(t * 1.7 + k)); // meander
+          pts.push(onSphere(d));
+        }
+        arcPts.push(pts);
+        netGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), segs, 0.055, 5));
+      }
+      // short cross-links between neighbouring vessels make it a network
+      for (let k = 0; k < arcs; k++) {
+        const A = arcPts[k], B = arcPts[(k + 1) % arcs];
+        for (let n = 0; n < 2; n++) {
+          const pa = A[1 + Math.floor(rand() * 9)];
+          let pb = B[0], bd = 1e9; B.forEach(q => { const d = q.distanceTo(pa); if (d < bd) { bd = d; pb = q; } });
+          if (bd > 0.2 && bd < a.r * 1.1) {
+            const m = onSphere(pa.clone().add(pb).multiplyScalar(0.5).sub(a.c));
+            netGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pa, m, pb]), 6, 0.04, 4));
+          }
+        }
       }
     });
     // alveolar ducts: each cluster sits on the end of a tiny airway
@@ -601,6 +645,10 @@ export class World {
 
   /** world position for generated anchors (alveolus, muscle fibre, coronary opening) */
   anchorPosition(def) {
+    if (def.anchor === 'window_rv' || def.anchor === 'window_lv') {
+      const w = this.wallWindows.find(x => 'window_' + x.id === def.anchor);
+      return w.mouth.clone().addScaledVector(w.out, -1.2);
+    }
     if (def.anchor === 'ostium') return this.junction.ostium.clone().lerp(this.junction.centre, 0.18);
     const s = this.main.sAtCp(def.cp);
     const p = this.main.sampleAt(s).pos.clone();
@@ -620,8 +668,24 @@ export class World {
   valveList() { return this.valves.items.map(v => ({ id: v.id, s: v.s, name: v.info.name })); }
 
   // ---------- per-frame ----------
-  update(dt, time, camPos, track, settings) {
-    heart.update(dt);
+  /** scale level the expedition is viewed at in this region (organ / tissue / cell) */
+  levelFor(reg) { return SCALE_LEVEL[reg] || 'organ'; }
+
+  update(dt, rawTime, camPos, track, settings) {
+    // biological animations run on their own clock, so pupils can pause them
+    const bdt = this.bioPaused ? 0 : dt;
+    this.bioTime = (this.bioTime || 0) + bdt;
+    const time = this.bioTime;
+    heart.update(bdt);
+    // cell size follows the viewing scale (organ level: cells do not dominate)
+    const reg0 = this.regionName(track);
+    this.scaleLevel = this.scaleOverride || this.levelFor(reg0);
+    const want = CELL_SIZE[this.scaleLevel];
+    this.cellSize = this.cellSize == null ? want : this.cellSize + (want - this.cellSize) * Math.min(1, dt * 1.6);
+    [this.rbc, this.wbc, this.plt, this.corRbc].forEach(f => { f.sizeMul = this.cellSize; });
+    // fewer cells are drawn at organ level, so chambers and valves stay visible
+    const frac = 0.35 + 0.65 * this.cellSize;
+    [this.rbc, this.plt].forEach(f => f.setActive(Math.round(f.count * frac)));
     beatUniforms.uA.value = heart.A; beatUniforms.uV.value = heart.V; beatUniforms.uP.value = heart.P;
     beatUniforms.uAmp.value = heart.amp; beatUniforms.uTime.value = time;
     // skeletal muscles round the leg vein squeeze every few seconds (same timing as its valves)
@@ -632,16 +696,16 @@ export class World {
     this.valves.update(heart, time);
     const camS = track.mainS ?? 0;
     const zones = this.clearZones.length ? this.clearZones : null;
-    this.rbc.update(dt, camS, heart, camPos, 1.15, zones);
-    this.wbc.update(dt, camS, heart, camPos, 1.6, zones);
-    this.plt.update(dt, camS, heart, camPos, 0.5, zones);
+    this.rbc.update(bdt, camS, heart, camPos, 1.15, zones);
+    this.wbc.update(bdt, camS, heart, camPos, 1.6, zones);
+    this.plt.update(bdt, camS, heart, camPos, 0.5, zones);
     const corNear = track.tube === 'cor' || camPos.distanceTo(this.junction.centre) < 30;
     this.corRbc.mesh.visible = corNear;
-    if (corNear) this.corRbc.update(dt, 0, heart, camPos, 1.15, zones);
+    if (corNear) this.corRbc.update(bdt, 0, heart, camPos, 1.15, zones);
     const mol = settings.showMolecules !== false;
-    this.lungExchange.update(dt, time, camPos, mol);
-    this.tissueExchange.update(dt, time, camPos, mol);
-    this.myoExchange.update(dt, time, camPos, mol);
+    this.lungExchange.update(bdt, time, camPos, mol);
+    this.tissueExchange.update(bdt, time, camPos, mol);
+    this.myoExchange.update(bdt, time, camPos, mol);
     const scale = (window.innerHeight * (this.renderScale || 1)) / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     [this.lungExchange, this.tissueExchange, this.myoExchange].forEach(e => { e.mat.uniforms.uScale.value = scale; });
     // pacemaker flashes just before each atrial contraction
@@ -676,3 +740,6 @@ export class World {
   }
 }
 const tmpColor = new THREE.Color();
+// viewing scale for each region, and the drawn size of blood cells at each scale
+const SCALE_LEVEL = { ra: 'organ', rv: 'organ', la: 'organ', lv: 'organ', vc: 'organ', aorta: 'organ', pa: 'organ', pv: 'organ', vein: 'tissue', coronary: 'tissue', lung: 'cell', syscap: 'cell', myo: 'cell' };
+const CELL_SIZE = { organ: 0.3, tissue: 0.62, cell: 1 };

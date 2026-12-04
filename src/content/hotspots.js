@@ -124,9 +124,9 @@ export const HOTSPOTS = [
     ], 'AO2') },
 
   // ---------------- Checkpoint 3: right ventricle ----------------
-  { id: 'h_rv', stop: 'rv', tube: 'main', cp: 11.6, ang: 90, rad: 0.8,
+  { id: 'h_rv', stop: 'rv', tube: 'main', cp: 11.75, anchor: 'window_rv',
     title: 'Right ventricle',
-    text: 'This chamber pumps deoxygenated blood to the lungs through the pulmonary artery. Ridges of muscle line the inside wall.',
+    text: 'This chamber pumps deoxygenated blood to the lungs through the pulmonary artery. Ridges of muscle line the inside wall. The round window cut through the wall here shows how thin the muscle is – you can see the yellow fatty outer surface of the heart close behind it.',
     sf: 'Its wall is muscular but thinner than the left ventricle because the lungs are close to the heart and lower pressure avoids damaging the delicate lung capillaries.',
     vocab: ['ventricle', 'pulmonary artery'],
     q: mcq('Where does the right ventricle pump blood to?', [
@@ -304,9 +304,9 @@ export const HOTSPOTS = [
       o('Left atrium', false, 'Atria have thin walls.'),
       o('Right atrium', false, 'Atria have thin walls.')
     ]) },
-  { id: 'h_lv_wall', stop: 'lv', tube: 'main', cp: 35.6, ang: 180, rad: 0.75,
+  { id: 'h_lv_wall', stop: 'lv', tube: 'main', cp: 34.85, anchor: 'window_lv',
     title: 'Measuring wall thickness',
-    text: 'You cannot see wall thickness from inside a chamber. Open Investigation A to compare the walls of the two ventricles in cross-section.',
+    text: 'A window has been cut through the wall here so you can see its thickness. Look how deep the muscle goes before you reach the yellow fatty outer surface – about three times deeper than the window in the right ventricle. Open Investigation A to measure both walls in cross-section.',
     sf: 'Thicker wall = more muscle = more force when it contracts = higher blood pressure.',
     vocab: ['ventricle'],
     action: { label: 'Open Investigation A', investigation: 'A' },

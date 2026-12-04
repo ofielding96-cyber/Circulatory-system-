@@ -74,7 +74,8 @@ src/nav/navigator.js  guided flights, free movement, collision, valve back-flow 
 src/content/          stops & checkpoints, 41 hotspots, vocabulary, challenges, exam questions,
                       field tasks, expedition lengths, journal literacy help
 src/ui/               hotspot layer, minimap, quiz engine, field journal, investigations,
-                      anatomical (external) view, field tasks,
+                      anatomical (external) view, field tasks, viewing scale + pause +
+                      specimen inspector (scale.js), magnified cross-sections (crosssection.js),
                       3D mini-viewer, report/certificate, modal helpers
 ```
 
@@ -89,7 +90,18 @@ aortic root.
 
 **Navigation**
 - **Expedition length:** Express (15–20 min, 9 stops), Core (35–45 min, all 12 stops) or Full (everything, including investigations and all exam practice). Choose in the intro or Settings.
-- **Anatomical view (V):** an external, rotatable schematic model of the heart and circulation with a “You are here” marker, cutaway, labels and flow arrows.
+- **Anatomical view (V):** an external, rotatable and zoomable schematic model of the heart, lungs and circulation. It has:
+  - a "You are here" marker, and the structure you are in glows;
+  - cutaway, a transparent-heart option, leader-line labels and flow arrows;
+  - a Both / Pulmonary / Systemic circuit selector.
+- **Viewing scale (lower left):** **Organ** level (chambers and large vessels: cells drawn small and fewer), **Tissue** level (vein and coronary artery) and **Cellular** level (capillaries). It changes automatically with the region and announces each change; pupils can also fix a level. A note there says cells are always drawn enlarged.
+- **Pause biology (B):** freezes the heartbeat, valves, blood cells and particles while pupils keep moving and looking.
+- **Specimen inspector:** rotate and inspect a red blood cell, a white blood cell (with nucleus) and a platelet, with labels and key facts. A "Compare sizes" tab shows all three at true relative size.
+- **Magnified cross-sections:** from the particle legend in the lungs and body capillaries. Two animated diagrams:
+  - alveolus air | alveolar wall | capillary wall | plasma | red blood cell;
+  - capillary | capillary wall | tissue fluid | muscle cell.
+
+  Each shows the correct directions of O₂, CO₂ and glucose, with an "illustrative" note.
 - **Guided trip:** 12 stops grouped into 9 checkpoints. Cinematic flights follow the direction of blood flow, with Previous/Next, Skip and free look at every stop.
 - **Free explore:**
   - movement with WASD/arrow keys and mouse look (pointer lock);
@@ -103,8 +115,13 @@ aortic root.
 **Environments**
 - A leg vein with two-cusp valves and a muscle pump, the vena cava, both atria, both ventricles, the pulmonary artery, lung capillaries wrapped around alveoli, the pulmonary vein, the aorta and its arch, a coronary artery with an eccentric fatty plaque (and an optional stent), and capillaries running between striated muscle fibres.
 - Organic shapes: noise-displaced, pulsing walls with an endothelium texture. The heartbeat drives the atria, then the ventricles, then the arteries, using a shared shader.
-- Animated tricuspid, pulmonary, bicuspid (mitral) and aortic valves, with tendinous cords and papillary muscles. AV and semilunar valves open and close in the correct phases.
-- The left ventricle wall is visibly thicker than the right.
+- Animated tricuspid, pulmonary, bicuspid (mitral) and aortic valves. AV and semilunar valves open and close in the correct phases.
+- **Heart chambers:**
+  - irregular chamber walls in muscle colour, with fine fibre streaks rather than vessel lining;
+  - ventricles lined with trabeculae carneae (ridges and bridges, smooth on the septal side);
+  - auricle pouches with pectinate ridges in the atria;
+  - papillary muscles with chordae tendineae on the AV valves only (none on the semilunar valves), contracting with the ventricles.
+- **Wall windows:** a round window is cut through the free wall of each ventricle. The left window is about three times deeper than the right, and both end at the yellow fatty outer surface. The wall-probe field task uses these windows.
 - Blood cells:
   - biconcave red blood cells, white blood cells and platelets as instanced flow;
   - cells slow near the wall and pass in single file through capillaries;
@@ -135,7 +152,7 @@ aortic root.
 - Six badges (Heart Explorer, Blood Vessel Specialist, Gas Exchange Expert, Cardiovascular Investigator, Keen Observer, Circulatory System Master) and a printable **certificate**.
 - The HUD has a collapsible panel, a minimap you can click to travel, the current location with circuit and blood-state chips, an audio toggle (heartbeat and ambient sound), fullscreen, help and settings.
 - **Settings:** quality, mouse sensitivity, speed, volume, large text, a dyslexia-friendly mode (Verdana-style font, spacing, cream panels), reduced motion, invert Y, auto-narration and reset progress.
-- **Keyboard:** **E** examines the targeted hotspot, **V** opens the anatomical view, **H** opens help, **M** toggles the map, **G** switches guided/free and **N/P** go to the next/previous stop.
+- **Keyboard:** **E** examines the targeted hotspot, **V** opens the anatomical view, **B** pauses or resumes the biology, **H** opens help, **M** toggles the map, **G** switches guided/free and **N/P** go to the next/previous stop.
 - **Robustness:**
   - a loading screen with progress;
   - clear messages for missing WebGL, build failure and a lost graphics context;
@@ -144,13 +161,19 @@ aortic root.
 
 ## 5. Known limitations
 
-- The anatomy is **stylised and not to scale**. Cells are hugely enlarged, the chambers are simplified tubes, and the route visits one representative capillary bed and one coronary branch.
+- The anatomy is **stylised and not to scale**. Even at organ level the cells are far larger than real ones. The route visits one representative capillary bed and one coronary branch.
+- **Heart chambers** are still built around one tube-shaped path. Chamber outlines are irregular, but they are not real chamber shapes. Trabeculae, pectinate ridges and papillary muscles are procedural approximations: not their real number, arrangement or attachment points. The chords join the leaflet edges to the nearest papillary tip. The right atrium's auricle pouch and its pectinate ridges are subtle from the guided stop viewpoint; look to the side in free look to see them.
+- The viewing scale is set from the camera's region, not per cell. Cells change size smoothly as you move between regions, and the cell count drops at organ level. No level is to scale.
+- Cells in large vessels move in fixed "lanes" spawned apart, so they rarely pass through each other. They are not collision-tested against each other or against valves and the plaque.
+- The lung capillary net is a decorative mesh of short vessels on each alveolus and is not navigable. The alveolar–capillary barrier is shown in detail only in the magnified cross-section. Tissue fluid in the body capillary bed is shown by a tinted space and a legend note; it is drawn as a layer only in the cross-section.
+- The cross-sections are labelled diagrams, not to scale. Particles show net diffusion directions only.
+- The anatomical view's heart is still a schematic assembled from simple shells: lobed lungs, trachea and bronchi, but no pericardium, no realistic surface vessels and no separate pulmonary veins per lobe. No licensed GLB/GLTF anatomy model was used, because no verified licensed source was available. Everything is generated in code.
 - Free mode follows the vessel network. You cannot leave the lumen or enter side branches, apart from the coronary artery.
 - Inside the immersive view the chambers are visited in sequence along one path; the septum is shown as a bulge into the right ventricle and its curve is subtle on screen. The anatomical view shows the septum and wall thicknesses clearly in cutaway.
-- The anatomical view is a schematic: chamber shapes, vessel routes and the lungs/body beds are simplified and not to scale, and it is a separate model from the immersive scene.
+- The anatomical view is a schematic: chamber shapes, vessel routes and the lungs and body beds are simplified and not to scale. It is a separate model from the immersive scene.
 - Side branches (aortic arch branches, tributaries) are short stubs with real openings; you cannot travel into them.
 - Field-task wall readings use typical adult values (RV 3–5 mm, LV 10–15 mm); they are not measured from the model. Field-task timing checks use frame time, so on very slow devices the hold timers run slower than real time.
-- Blood cells can still overlap the plaque and valve leaflets slightly at times; cells are thinned near structures but not collision-tested against them. Valves are simplified: three cusps for the semilunar valves and an approximated leaflet count for the AV valves.
+- Blood cells can still overlap the plaque and valve leaflets slightly at times. Cells are thinned near structures but not collision-tested against them. Valves are simplified: three cusps for the semilunar valves and an approximated leaflet count for the AV valves.
 - Investigation C is a qualitative teaching model. It does not use Poiseuille flow or any real physiological data.
 - Text-to-speech voices depend on the browser and operating system, and some school builds have no voices. Audio starts only after the first click, which is a browser policy.
 - Very old integrated GPUs may still run slowly on the Low setting. Pointer lock is unavailable in some embedded or VLE iframes; use the "no mouse lock" option there.
@@ -170,7 +193,12 @@ Automated checks were run in headless Chromium (software WebGL, SwiftShader) wit
 | Field tasks | All six scene steps complete when the condition is met and not before (valve part-way state rejected) | Automated |
 | Checkpoint challenges / exam | Questions render and mark | Automated (v1 test re-run) |
 | Journal | All tabs open; sentence starters insert text; syllable toggle; report downloads as HTML | Automated |
-| Anatomical view | Opens with V and button; marker location text for several stops; cutaway/labels/whole-circulation toggles; return resumes the immersive view | Automated (screenshots reviewed) |
+| Anatomical view | Opens with V and button; marker location text for several stops; cutaway, labels, whole-circulation, transparent-heart and circuit toggles; leader lines; return resumes the immersive view | Automated (screenshots reviewed) |
+| v3: scale levels | Organ/Tissue/Cell change with region; manual override and Auto | Automated (screenshots reviewed) |
+| v3: pause biology | B and button freeze cells and the heart clock; resume restarts them; capillary field task does not count while paused | Automated (pause/resume); field-task pause check by code review |
+| v3: specimen inspector and cross-sections | Open, tabs switch, close with Esc; size comparison | Automated (screenshots reviewed) |
+| v3: single file | No overlapping red blood cells in lung and body capillaries (0 overlaps in the test run) | Automated |
+| v3: performance | Relative frame rate vs v2 in software rendering (same within noise after optimisation) | Automated (relative only – not real hardware) |
 | Expedition modes | Express route order, hotspot filter, Settings switch to Full, certificate checklist | Automated |
 | Reduced motion | Guided travel uses fades instead of flights | Automated |
 | Fullscreen | Toggle on and off | Automated (headless) |

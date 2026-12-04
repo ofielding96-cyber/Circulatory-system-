@@ -1,5 +1,83 @@
 # Changelog
 
+## Version 3.0 – anatomical realism and immersion
+
+Version 3 refines version 2; it is not a rebuild. Every v2 feature is kept: the field tasks (including the leg-vein valve task), assessments, journal, investigations, hotspots, badges, progress, accessibility settings, Express/Core/Full modes and GitHub Pages compatibility. Saved progress carries over unchanged.
+
+### Heart chambers
+- **Chamber walls:**
+  - irregular, lumpy chamber walls in place of smooth tubes;
+  - the vessel-lining cell pattern is faded inside the chambers, replaced by muscle-coloured, streaky fibre shading.
+- **Trabeculae carneae:**
+  - muscular ridges and free-standing bridges on the ventricle walls;
+  - kept off the smoother septal surface and clear of valves and windows;
+  - they beat with the wall.
+- **Atria:** a right atrial auricle pouch with comb-like pectinate ridges.
+- **Papillary muscles and chordae tendineae:**
+  - papillary muscles rise from the ventricle walls, with chordae tendineae running to the edges of the tricuspid and bicuspid leaflets;
+  - the cords tighten and slacken as the valves close and open, and the muscles contract with the ventricles;
+  - the semilunar (pulmonary and aortic) valves have **no** chords.
+- **Wall-thickness windows:** a round cut through the free wall of each ventricle shows the depth of muscle down to the yellow fatty outer surface. The left window is about three times deeper than the right.
+  - The **Probe the ventricle walls** field task and the right and left ventricle hotspots now point at these windows.
+- Extra structures are tagged "Beyond GCSE" where named. They do not add required vocabulary.
+
+### Biological scale
+- New **viewing-scale panel** with three levels, set automatically by region:
+  - **Organ:** chambers and large vessels. Cells are drawn about a third of capillary size, and about 40 % fewer are drawn.
+  - **Tissue:** the leg vein and coronary artery.
+  - **Cellular:** capillaries.
+- Each change is announced with a highlighted panel and a short message. Pupils can fix a level or return to Auto. The panel always says that cells are drawn enlarged.
+- **Specimen inspector** ("Inspect cells"):
+  - rotatable red blood cell, white blood cell (lobed nucleus visible through the membrane) and platelet, with labels and GCSE facts;
+  - a **Compare sizes** tab showing all three at true relative size (≈ 7–8 µm, 10–15 µm, 2–3 µm).
+- **Pause biology** (button or **B**):
+  - freezes the heartbeat, valves, leg muscle pump, blood cells and diffusion particles on a separate biological clock;
+  - pupils can still move, look and open hotspots;
+  - the capillary "watch exchange" field task waits while paused.
+
+### Blood cells
+- The v2 biconcave geometry is unchanged.
+- Cells in large vessels travel in fixed lanes and are spawned clear of the cell ahead, so they rarely pass through one another.
+- Re-activated and newly spawned red cells fade in instead of popping into place. In the test run, **no overlapping red cells** were measured in the lung or body capillaries.
+- The camera fade (cells shrink away before they reach the viewer) is kept.
+
+### Lungs and body capillaries
+- **Lungs:** each alveolus is wrapped in a denser, branching capillary network, with meandering vessels and cross-links, in place of three separate arcs.
+- **Body capillaries:**
+  - the space around the muscle cells is tinted as tissue fluid, and the legend says so;
+  - red blood cells stay inside the vessel.
+- **Magnified cross-sections** (button in the particle legend), as animated diagrams:
+  - **Lung:** air in the alveolus | alveolar wall (one thin cell) | capillary wall (one thin cell) | plasma | red blood cell. O₂ moves into the blood and CO₂ into the air, with the short diffusion distance marked.
+  - **Body:** muscle cell (with mitochondria) | tissue fluid | capillary wall | plasma | red blood cell. O₂ and glucose move to the muscle cell and CO₂ moves into the blood.
+  - Both have a pause button and an "illustrative, not to scale" note.
+
+### Anatomical view
+- **Display:** a larger window and viewer.
+- **Model:**
+  - irregular chamber surfaces;
+  - atrial auricles;
+  - lobed lungs (three lobes on the right, two on the left with a notch for the heart);
+  - a trachea and main bronchi.
+- **New controls:**
+  - **Transparent heart**;
+  - **circuit selector** (Both / Pulmonary / Systemic), which dims the other circuit and hides its flow arrows.
+- **Highlighting:** the structure you are in glows.
+- **Labels** sit on leader lines, pushed out from the model, so they no longer cover the structures they name.
+- No external GLB/GLTF model is used, because no verified licensed source was available. The model is still generated in code.
+
+### Performance
+- In a software-rendering comparison against v2, an early v3 build was about 25 % slower in the heart chambers. The cause was extra texture tiling, which was removed. The frame rate now matches v2 within measurement noise.
+- The new chamber shading runs only inside chambers. The Low quality setting builds fewer trabeculae and a lighter lung capillary net.
+
+### Remaining simplifications
+See README §5. In short:
+- the chambers still follow one tube-shaped path;
+- trabeculae, pectinate ridges, papillary muscles and chords are procedural approximations;
+- cell size follows the region rather than each cell, and no level is to scale;
+- cells are not collision-tested against valves or the plaque;
+- the alveolar–capillary barrier and the tissue-fluid layer are drawn in detail only in the cross-sections;
+- the anatomical view remains a schematic.
+
 ## Version 2.0 – refinement release
 
 Version 2 improves the existing app. Every v1 feature is kept: guided and free modes, hotspots, challenges, journal, AO questions, investigations, badges, progress, journal export, accessibility settings, the dark navy/teal interface and GitHub Pages compatibility. Saved v1 progress is migrated automatically.
