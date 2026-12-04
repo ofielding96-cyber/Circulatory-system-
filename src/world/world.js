@@ -1,0 +1,566 @@
+import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Centreline } from './centreline.js';
+import { MAIN_CPS, MAIN_REGIONS, TRANSLUCENT_RANGES, CORONARY_JUNCTION_CPF, CORONARY_FIXED, PLAQUE_RANGE, cp as mkcp } from './pathData.js';
+import { buildTubeGeometry } from './tube.js';
+import { makeWallMaterial, beatUniforms } from './materials.js';
+import { makeLiningTexture, makeStriationTexture, makeGlowTexture } from './textures.js';
+import { Valves } from './valves.js';
+import { FlowSystem, makeRBCGeometry, makeWBCGeometry, makePlateletGeometry, RBC_RADIUS } from './cells.js';
+import { ExchangeParticles } from './exchange.js';
+import { noise3, rng } from './noise.js';
+import { heart } from '../core/heart.js';
+
+export const QUALITY = {
+  high: { ringStep: 0.3, radial: 44, rbc: 700, platelets: 40, wbc: 6, corRbc: 140, particles: 150, tex: 512, pixelRatio: 1.5 },
+  low: { ringStep: 0.6, radial: 24, rbc: 320, platelets: 16, wbc: 3, corRbc: 60, particles: 60, tex: 256, pixelRatio: 0.85 }
+};
+
+const FOG = {
+  vein: 0x1d0508, vc: 0x1f0508, ra: 0x24060a, rv: 0x24060a, pa: 0x26070b,
+  lung: 0x3b1d27, pv: 0x3a0709, la: 0x3a0709, lv: 0x38070a, aorta: 0x3d080b,
+  syscap: 0x341419, coronary: 0x3a080b, myo: 0x341419
+};
+
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+
+export class World {
+  constructor(scene, camera, qualityName = 'high') {
+    this.scene = scene; this.camera = camera;
+    this.qualityName = qualityName; this.q = QUALITY[qualityName];
+    this.root = new THREE.Group(); scene.add(this.root);
+    this.disposables = [];
+    this.narrowing = 0.55; this.stent = false;
+    this.oxygenSupply = 1;
+    this.fogColor = new THREE.Color(FOG.vc);
+    this.showMolecules = true;
+  }
+
+  track(obj) { this.disposables.push(obj); return obj; }
+
+  async build(progress = () => {}) {
+    const q = this.q;
+    progress(0.05, 'Mapping the circulatory route…');
+    this.main = new Centreline(MAIN_CPS, MAIN_REGIONS, { closed: true, samplesPerSeg: 60, margin: 0.3 });
+    await nextFrame();
+
+    progress(0.12, 'Growing tissue textures…');
+    this.liningTex = this.track(makeLiningTexture(q.tex));
+    this.striationTex = this.track(makeStriationTexture(256));
+    this.glowTex = this.track(makeGlowTexture(64));
+    await nextFrame();
+
+    // coronary centreline, starting inside the aortic root
+    const js = this.main.sAtCp(CORONARY_JUNCTION_CPF);
+    const J = this.main.sampleAt(js, this.main.makeSample());
+    const out = new THREE.Vector3(1, 0, 0); out.addScaledVector(J.tan, -out.dot(J.tan)).normalize();
+    this.junction = { s: js, centre: J.pos.clone(), r: J.r, dir: out.clone(), ostium: J.pos.clone().addScaledVector(out, J.r) };
+    const c0 = J.pos.clone().addScaledVector(out, J.r * 0.55);
+    const c1 = J.pos.clone().addScaledVector(out, J.r + 1.8).addScaledVector(J.tan, 0.6);
+    const corCps = [
+      mkcp(c0.toArray(), 1.7, 'coronary', { art: 0.3, v: 3.4, col: 0xb5505a }),
+      mkcp(c1.toArray(), 1.6, 'coronary', { art: 0.3, v: 3.4, col: 0xb5505a }),
+      ...CORONARY_FIXED
+    ];
+    this.cor = new Centreline(corCps, ['coronary', 'myo'], { closed: false, samplesPerSeg: 50, margin: 0.26 });
+    this.corAllowedBase = Float32Array.from(this.cor.allowed);
+    this.plaqueS = [PLAQUE_RANGE[0] * this.cor.length, PLAQUE_RANGE[1] * this.cor.length];
+
+    progress(0.2, 'Building vessel and chamber walls…');
+    this.wallMat = this.track(makeWallMaterial({ map: this.liningTex, key: 'main',
+      hole: { uHoleC: { value: this.junction.ostium.clone() }, uHoleR: { value: 1.45 } } }));
+    this.capMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.36, rim: 0xff9aa8, rimStrength: 0.5, key: 'cap' }));
+    this.corMat = this.track(makeWallMaterial({ map: this.liningTex, key: 'cor',
+      hole: { uHoleC: { value: this.junction.centre.clone() }, uHoleR: { value: J.r * 0.93 } } }));
+    this.myoMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.38, rim: 0xff9aa8, rimStrength: 0.5, key: 'myo' }));
+
+    // split the main loop into chunks (better culling + translucent capillaries)
+    const cuts = new Set([0, this.main.cps.length]);
+    for (let i = 1; i < this.main.cps.length; i++) if (this.main.cps[i].region !== this.main.cps[i - 1].region) cuts.add(i);
+    TRANSLUCENT_RANGES.forEach(([a, b]) => { cuts.add(a); cuts.add(b); });
+    const sorted = [...cuts].sort((a, b) => a - b);
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i], b = sorted[i + 1];
+      const translucent = TRANSLUCENT_RANGES.some(([x, y]) => a >= x - 1e-6 && b <= y + 1e-6);
+      const g = this.track(buildTubeGeometry(this.main, this.main.sAtCp(a), this.main.sAtCp(b), { ringStep: q.ringStep * (translucent ? 0.7 : 1), radial: translucent ? Math.round(q.radial * 0.6) : q.radial }));
+      const mesh = new THREE.Mesh(g, translucent ? this.capMat : this.wallMat);
+      if (translucent) mesh.renderOrder = 2;
+      this.root.add(mesh);
+      if (i % 3 === 0) { progress(0.2 + 0.25 * i / sorted.length, 'Building vessel and chamber walls…'); await nextFrame(); }
+    }
+    // coronary artery + its capillary bed in the heart muscle
+    const myoStart = this.cor.cpS[6];
+    const cg1 = this.track(buildTubeGeometry(this.cor, 0, myoStart, { ringStep: q.ringStep * 0.8, radial: Math.round(q.radial * 0.75) }));
+    this.root.add(new THREE.Mesh(cg1, this.corMat));
+    const cg2 = this.track(buildTubeGeometry(this.cor, myoStart, this.cor.length, { ringStep: q.ringStep * 0.7, radial: Math.round(q.radial * 0.6) }));
+    const myoMesh = new THREE.Mesh(cg2, this.myoMat); myoMesh.renderOrder = 2; this.root.add(myoMesh);
+    const end = this.cor.sampleAt(this.cor.length - 0.01, this.cor.makeSample());
+    const capDisc = new THREE.Mesh(new THREE.CircleGeometry(end.r * 1.15, 24), new THREE.MeshBasicMaterial({ color: 0x2a0a10 }));
+    capDisc.position.copy(end.pos); capDisc.lookAt(end.pos.clone().sub(end.tan)); this.root.add(capDisc);
+
+    progress(0.5, 'Fitting heart valves…');
+    await nextFrame();
+    this.valves = new Valves(this.main, this.qualityName);
+    this.root.add(this.valves.group);
+
+    progress(0.58, 'Inflating alveoli…');
+    await nextFrame();
+    this.buildLungs();
+    progress(0.66, 'Growing muscle tissue…');
+    await nextFrame();
+    this.buildTissues();
+    this.buildMyocardium();
+    this.buildPlaque();
+    this.buildStent();
+    this.buildPacemaker();
+
+    progress(0.76, 'Releasing blood cells…');
+    await nextFrame();
+    this.buildCells();
+
+    progress(0.86, 'Switching on the expedition lights…');
+    this.buildLights();
+    this.scene.fog = new THREE.FogExp2(this.fogColor.getHex(), 0.03);
+    this.scene.background = this.fogColor.clone();
+    progress(0.92, 'Calibrating instruments…');
+    await nextFrame();
+  }
+
+  // ---------- environments ----------
+  buildLungs() {
+    const cl = this.main, rand = rng(21);
+    const sA = cl.sAtCp(20), sB = cl.sAtCp(24.2);
+    const capPts = [];
+    for (let s = cl.sAtCp(18.5); s < cl.sAtCp(25.6); s += 0.6) { const o = cl.sampleAt(s); capPts.push({ p: o.pos.clone(), r: o.r }); }
+    const alv = [];
+    for (let s = sA + 0.6; s < sB; s += 1.9) {
+      for (let n = 0; n < 2; n++) {
+        const R = 1.9 + rand() * 0.9, ang = rand() * Math.PI * 2;
+        const r = cl.sampleAt(s).r;
+        const c = cl.pointAt(s, ang, r + R + 0.12, new THREE.Vector3());
+        const okCap = capPts.every(cp => cp.p.distanceTo(c) >= R + cp.r + 0.08);
+        const okAlv = alv.every(a => a.c.distanceTo(c) >= (a.r + R) * 0.92);
+        if (okCap && okAlv) alv.push({ c, r: R, sNear: s });
+      }
+    }
+    this.alveoli = alv;
+    const geos = [], netGeos = [];
+    alv.forEach((a, i) => {
+      let g = new THREE.IcosahedronGeometry(a.r, this.qualityName === 'low' ? 2 : 3);
+      g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+      const p = g.attributes.position, v = new THREE.Vector3();
+      for (let k = 0; k < p.count; k++) {
+        v.fromBufferAttribute(p, k);
+        const n = noise3(v.x * 0.9 + i, v.y * 0.9, v.z * 0.9) * 0.07;
+        v.multiplyScalar(1 + n).add(a.c); p.setXYZ(k, v.x, v.y, v.z);
+      }
+      g.computeVertexNormals();
+      geos.push(g);
+      // capillary network wrapping each alveolus (decorative, not navigable)
+      for (let k = 0; k < 4; k++) {
+        const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
+        const start = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(axis).normalize();
+        const pts = [];
+        const span = 1.6 + rand() * 1.6;
+        for (let t = 0; t <= 10; t++) pts.push(start.clone().applyAxisAngle(axis, span * t / 10).multiplyScalar(a.r + 0.08).add(a.c));
+        netGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.09, 5));
+      }
+    });
+    const alvMat = this.track(new THREE.MeshStandardMaterial({ color: 0xf4c2c8, emissive: 0x401822, roughness: 0.4, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }));
+    const merged = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose());
+    const alvMesh = new THREE.Mesh(merged, alvMat); alvMesh.renderOrder = 3; this.root.add(alvMesh);
+    const netMat = this.track(new THREE.MeshStandardMaterial({ color: 0xa8202c, emissive: 0x50080e, roughness: 0.5, transparent: true, opacity: 0.8 }));
+    const net = this.track(mergeGeometries(netGeos)); netGeos.forEach(g => g.dispose());
+    this.root.add(new THREE.Mesh(net, netMat));
+    // airway (bronchiole) feeding the alveoli
+    const mid = alv.length ? alv[Math.floor(alv.length / 2)].c : cl.sampleAt((sA + sB) / 2).pos;
+    const air = new THREE.CatmullRomCurve3([mid.clone().add(new THREE.Vector3(0, 3, 2)), mid.clone().add(new THREE.Vector3(1, 8, 5)), mid.clone().add(new THREE.Vector3(0, 16, 10))]);
+    const airMesh = new THREE.Mesh(this.track(new THREE.TubeGeometry(air, 20, 1.3, 12)), alvMat);
+    airMesh.renderOrder = 3; this.root.add(airMesh);
+    const glow = new THREE.PointLight(0xffe4ea, 9, 30, 1.2); glow.position.copy(mid).add(new THREE.Vector3(0, 4, 0)); this.root.add(glow);
+    this.lungExchange = new ExchangeParticles({ cl, s0: sA, s1: sB, sources: alv, mode: 'lung', count: this.q.particles, glowTex: this.glowTex, seed: 4 });
+    this.root.add(this.lungExchange.points);
+  }
+
+  buildTissues() {
+    const cl = this.main, rand = rng(31);
+    const sA = cl.sAtCp(45), sB = cl.sAtCp(49.2);
+    const capPts = [];
+    for (let s = cl.sAtCp(43); s < cl.sAtCp(51); s += 0.6) { const o = cl.sampleAt(s); capPts.push({ p: o.pos.clone(), r: o.r }); }
+    const a = cl.sampleAt(sA).pos.clone(), b = cl.sampleAt(sB).pos.clone();
+    const D = b.clone().sub(a).normalize();
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const e1 = new THREE.Vector3(0, 1, 0).cross(D).normalize(), e2 = D.clone().cross(e1).normalize();
+    const fibres = [], FR = 1.15, LEN = 24;
+    const segDist = (p, c, d, half) => { const t = Math.max(-half, Math.min(half, tmpV.copy(p).sub(c).dot(d))); return tmpV2.copy(c).addScaledVector(d, t).distanceTo(p); };
+    for (let u = -9; u <= 9; u += 2.5) for (let v = -7; v <= 7; v += 2.5) {
+      const c = mid.clone().addScaledVector(e1, u + (rand() - 0.5)).addScaledVector(e2, v + (rand() - 0.5)).addScaledVector(D, (rand() - 0.5) * 4);
+      const dir = D.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.12)).normalize();
+      const ok = capPts.every(cp => segDist(cp.p, c, dir, LEN / 2) >= FR + cp.r + 0.15) && fibres.every(f => f.c.distanceTo(c) > 2.4);
+      if (ok) fibres.push({ c, dir });
+    }
+    this.fibres = fibres;
+    const geos = fibres.map(f => {
+      const g = new THREE.CylinderGeometry(FR, FR * 0.95, LEN, 18, 1, false);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), f.dir));
+      g.translate(f.c.x, f.c.y, f.c.z);
+      return g;
+    });
+    this.striationTex.repeat.set(1, 6);
+    const mat = this.track(new THREE.MeshStandardMaterial({ map: this.striationTex, color: 0xd88a90, roughness: 0.6, emissive: 0x2a0508 }));
+    if (geos.length) { const m = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose()); this.root.add(new THREE.Mesh(m, mat)); }
+    // sources for diffusion: nearest point on a fibre to the capillary
+    const sources = [];
+    for (let s = sA; s < sB; s += 1.6) {
+      const p = cl.sampleAt(s).pos;
+      let best = null, bd = 1e9;
+      fibres.forEach(f => {
+        const t = Math.max(-LEN / 2, Math.min(LEN / 2, tmpV.copy(p).sub(f.c).dot(f.dir)));
+        const q = f.c.clone().addScaledVector(f.dir, t);
+        const d = q.distanceTo(p); if (d < bd) { bd = d; best = q; }
+      });
+      if (best && bd < 6) sources.push({ c: best.clone().addScaledVector(p.clone().sub(best).normalize(), 0.4), r: 0.9, sNear: s });
+    }
+    this.tissueExchange = new ExchangeParticles({ cl, s0: sA, s1: sB, sources: sources.length ? sources : [{ c: mid, r: 1, sNear: (sA + sB) / 2 }], mode: 'tissue', count: this.q.particles, glowTex: this.glowTex, seed: 6 });
+    this.root.add(this.tissueExchange.points);
+    const l = new THREE.PointLight(0xffd8d8, 8, 30, 1.2); l.position.copy(mid).addScaledVector(e2, 6); this.root.add(l);
+  }
+
+  buildMyocardium() {
+    const cl = this.cor, rand = rng(41);
+    const sA = cl.cpS[6] - 1, sB = cl.length - 0.3;
+    const capPts = [];
+    for (let s = cl.cpS[4]; s < cl.length; s += 0.5) { const o = cl.sampleAt(s); capPts.push({ p: o.pos.clone(), r: o.r }); }
+    const mid = cl.sampleAt((sA + sB) / 2).pos.clone();
+    const geos = [], cells = [];
+    const D = new THREE.Vector3(1, 0.2, 0.3).normalize();
+    for (let i = 0; i < 60 && cells.length < 16; i++) {
+      const c = mid.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(14));
+      const dir = D.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.5)).normalize();
+      const ok = capPts.every(cp => {
+        const t = Math.max(-3.5, Math.min(3.5, tmpV.copy(cp.p).sub(c).dot(dir)));
+        return tmpV2.copy(c).addScaledVector(dir, t).distanceTo(cp.p) > 0.85 + cp.r + 0.15;
+      }) && cells.every(o => o.distanceTo(c) > 2.2);
+      if (!ok) continue;
+      cells.push(c);
+      const g = new THREE.CylinderGeometry(0.85, 0.85, 7, 12);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+      g.translate(c.x, c.y, c.z); geos.push(g);
+    }
+    this.myoCellMat = this.track(new THREE.MeshStandardMaterial({ map: this.striationTex, color: 0xb85058, roughness: 0.6, emissive: 0x2a0508 }));
+    if (geos.length) { const m = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose()); this.myoMesh = new THREE.Mesh(m, this.myoCellMat); this.root.add(this.myoMesh); }
+    const sources = cells.map(c => {
+      const n = cl.nearest(c, -1); return { c: c.clone().lerp(n.center, 0.3), r: 0.8, sNear: Math.max(sA, Math.min(sB, n.s)) };
+    });
+    this.myoExchange = new ExchangeParticles({ cl, s0: sA, s1: sB, sources: sources.length ? sources : [{ c: mid, r: 1, sNear: (sA + sB) / 2 }], mode: 'tissue', count: Math.round(this.q.particles * 0.6), glowTex: this.glowTex, seed: 8 });
+    this.root.add(this.myoExchange.points);
+    const l = new THREE.PointLight(0xffd0d0, 7, 22, 1.2); l.position.copy(mid).add(new THREE.Vector3(0, 4, 0)); this.root.add(l);
+  }
+
+  plaqueProfile(s) {
+    const [a, b] = this.plaqueS;
+    if (s <= a || s >= b) return 0;
+    return Math.pow(Math.sin(Math.PI * (s - a) / (b - a)), 0.7);
+  }
+  effectiveNarrowing() { return this.stent ? Math.min(this.narrowing, 0.12) : this.narrowing; }
+
+  buildPlaque() {
+    if (this.plaqueMesh) { this.root.remove(this.plaqueMesh); this.plaqueMesh.geometry.dispose(); }
+    const cl = this.cor, n = this.effectiveNarrowing();
+    const [a, b] = this.plaqueS;
+    const rings = 48, radial = 32, R1 = radial + 1;
+    const pos = new Float32Array((rings + 1) * R1 * 3), col = new Float32Array((rings + 1) * R1 * 3);
+    const smp = cl.makeSample(), dir = new THREE.Vector3();
+    const theta0 = 2.2;
+    const fat = new THREE.Color(0xe8c46a), fat2 = new THREE.Color(0xc99a48), tmpC = new THREE.Color();
+    for (let i = 0; i <= rings; i++) {
+      const s = a - 0.4 + (b - a + 0.8) * i / rings;
+      cl.sampleAt(s, smp);
+      const prof = this.plaqueProfile(s);
+      for (let j = 0; j <= radial; j++) {
+        const th = (j % radial) / radial * Math.PI * 2;
+        dir.copy(smp.nor).multiplyScalar(Math.cos(th)).addScaledVector(smp.bin, Math.sin(th));
+        const lump = 1 + 0.12 * noise3(s * 1.4, Math.cos(th) * 2, Math.sin(th) * 2);
+        const ecc = 0.6 + 0.4 * Math.cos(th - theta0);
+        const depth = Math.min(0.97, n * prof * ecc * lump * 1.05);
+        const rr = smp.r * (0.985 - depth);
+        const o = (i * R1 + j) * 3;
+        pos[o] = smp.pos.x + dir.x * rr; pos[o + 1] = smp.pos.y + dir.y * rr; pos[o + 2] = smp.pos.z + dir.z * rr;
+        tmpC.copy(fat).lerp(fat2, 0.5 + 0.5 * noise3(s * 3, Math.cos(th) * 3, Math.sin(th) * 3));
+        col[o] = tmpC.r; col[o + 1] = tmpC.g; col[o + 2] = tmpC.b;
+      }
+    }
+    const index = [];
+    for (let i = 0; i < rings; i++) for (let j = 0; j < radial; j++) { const p = i * R1 + j, q2 = (i + 1) * R1 + j; index.push(p, q2, p + 1, q2, q2 + 1, p + 1); }
+    const g = new THREE.BufferGeometry(); g.setIndex(index);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    if (!this.plaqueMat) this.plaqueMat = this.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, emissive: 0x2a1a00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    this.plaqueMesh = new THREE.Mesh(g, this.plaqueMat);
+    this.root.add(this.plaqueMesh);
+    // collision: narrowed lumen
+    for (let k = 0; k < cl.M; k++) {
+      const prof = this.plaqueProfile(cl.s[k]);
+      const eff = cl.r[k] * (1 - n * prof) * 0.94 - cl.margin;
+      cl.allowed[k] = Math.max(0.0, Math.min(this.corAllowedBase[k], eff));
+    }
+    this.updateOxygenSupply();
+  }
+
+  buildStent() {
+    const cl = this.cor, [a, b] = this.plaqueS;
+    const geos = [];
+    const wires = 6;
+    for (const hand of [1, -1]) for (let w = 0; w < wires; w++) {
+      const pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const s = a - 0.6 + (b - a + 1.2) * i / 40;
+        const o = cl.sampleAt(s);
+        const r = o.r * (1 - 0.12 * this.plaqueProfile(s)) * 0.9;
+        const th = w / wires * Math.PI * 2 + hand * i / 40 * Math.PI * 2.2;
+        pts.push(o.pos.clone().addScaledVector(o.nor, Math.cos(th) * r).addScaledVector(o.bin, Math.sin(th) * r));
+      }
+      geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.035, 4));
+    }
+    const m = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose());
+    this.stentMesh = new THREE.Mesh(m, this.track(new THREE.MeshStandardMaterial({ color: 0xc8d0d8, metalness: 0.9, roughness: 0.25, emissive: 0x202830 })));
+    this.stentMesh.visible = false;
+    this.root.add(this.stentMesh);
+  }
+
+  setNarrowing(n) { this.narrowing = Math.max(0, Math.min(0.9, n)); this.buildPlaque(); }
+  setStent(on) { this.stent = !!on; this.stentMesh.visible = this.stent; this.buildPlaque(); }
+
+  /** Simplified qualitative model – NOT a clinical prediction. */
+  flowFactor() {
+    const n = this.effectiveNarrowing();
+    // flow is largely maintained until narrowing is severe, then falls steeply
+    const x = Math.max(0, (n - 0.35) / 0.6);
+    return Math.max(0.04, 1 - Math.pow(Math.min(1, x), 1.6) * 0.96);
+  }
+  updateOxygenSupply() {
+    this.oxygenSupply = this.flowFactor();
+    if (this.myoExchange) this.myoExchange.rate = this.oxygenSupply;
+    if (this.myoCellMat) this.myoCellMat.color.setHex(0xb85058).lerp(new THREE.Color(0x4a3048), 1 - this.oxygenSupply);
+  }
+
+  buildPacemaker() {
+    const pos = this.positionFor({ tube: 'main', cp: 7.6, ang: 25, rad: 0.88 });
+    const g = new THREE.Group(); g.position.copy(pos);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffd0a0, emissive: 0xff9a40, emissiveIntensity: 0.6, roughness: 0.4 });
+    const rand = rng(12);
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.16 + rand() * 0.12, 10, 8), mat);
+      m.position.set((rand() - 0.5) * 1.3, (rand() - 0.5) * 0.6, (rand() - 0.5) * 1.3); g.add(m);
+    }
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffb060, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    spr.scale.setScalar(3.5); g.add(spr);
+    this.pacemaker = { group: g, mat, spr };
+    this.root.add(g);
+  }
+
+  buildCells() {
+    const q = this.q;
+    this.rbcGeo = this.track(makeRBCGeometry(RBC_RADIUS, this.qualityName === 'low' ? 16 : 28, this.qualityName === 'low' ? 8 : 14));
+    const rbcMat = this.track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.0, emissive: 0x220000 }));
+    const main = this.main;
+    const oxyMain = (s, smp) => {
+      const cpf = (smp.k + smp.f) / main.sps;
+      if (cpf >= 19.8 && cpf < 44.8) return cpf < 22 ? Math.min(1, Math.max(0.05, (cpf - 19.8) / 2.2)) : 1;
+      if (cpf >= 44.8 && cpf < 49.6) return Math.max(0.05, 1 - (cpf - 44.8) / 4.8 * 0.95);
+      return 0.05;
+    };
+    this.oxyMain = oxyMain;
+    this.rbc = new FlowSystem({ cl: main, count: q.rbc, geometry: this.rbcGeo, material: rbcMat, kind: 'rbc', oxyFn: oxyMain, seed: 5 });
+    this.root.add(this.rbc.mesh);
+    const wbcMat = this.track(new THREE.MeshStandardMaterial({ color: 0xeee4dc, roughness: 0.75, emissive: 0x1a1410 }));
+    this.wbcGeo = this.track(makeWBCGeometry(0.8));
+    this.wbc = new FlowSystem({ cl: main, count: q.wbc, geometry: this.wbcGeo, material: wbcMat, kind: 'wbc', cellRadius: 0.8, wallBias: 1, speedMul: 0.45, seed: 7, windowAhead: 40 });
+    this.root.add(this.wbc.mesh);
+    const plMat = this.track(new THREE.MeshStandardMaterial({ color: 0xe8cf8a, roughness: 0.6, emissive: 0x1a1400 }));
+    this.platGeo = this.track(makePlateletGeometry(0.16));
+    this.plt = new FlowSystem({ cl: main, count: q.platelets, geometry: this.platGeo, material: plMat, kind: 'platelet', cellRadius: 0.16, seed: 9 });
+    this.root.add(this.plt.mesh);
+    // coronary branch cells
+    const cor = this.cor;
+    const oxyCor = (s, smp) => { const cpf = (smp.k + smp.f) / cor.sps; return cpf < 6 ? 1 : Math.max(0.1, 1 - (cpf - 6) / 2.2 * 0.9); };
+    this.corRbc = new FlowSystem({ cl: cor, count: q.corRbc, geometry: this.rbcGeo, material: rbcMat, kind: 'rbc', oxyFn: oxyCor, branch: true, seed: 11 });
+    this.corRbc.extraSpeed = (s) => {
+      const prof = this.plaqueProfile(s), n = this.effectiveNarrowing();
+      const lumen = Math.max(0.12, 1 - n * prof);
+      return this.flowFactor() * Math.min(4, 1 / (lumen * lumen));
+    };
+    this.corRbc.radiusFn = (s, r) => r * (1 - this.effectiveNarrowing() * this.plaqueProfile(s) * 0.95);
+    this.root.add(this.corRbc.mesh);
+    // specimens for close inspection (stationary, enlarged)
+    this.specimens = new THREE.Group(); this.root.add(this.specimens);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x7fe0d4, transparent: true, opacity: 0.55 });
+    const spec = (geo, mat, def, scale) => {
+      const g = new THREE.Group(); g.position.copy(this.positionFor(def));
+      const m = new THREE.Mesh(geo, mat); m.scale.setScalar(scale); g.add(m);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(scale * 0.95, 0.025, 6, 48), ringMat); g.add(ring);
+      g.userData.spin = m; g.userData.ring = ring;
+      this.specimens.add(g); return g;
+    };
+    const specRbcMat = new THREE.MeshStandardMaterial({ color: 0x7a1018, roughness: 0.35, emissive: 0x200000 });
+    spec(this.rbcGeo, specRbcMat, { tube: 'main', cp: 2.35, ang: 230, rad: 0.5 }, 2.2);
+    spec(this.wbcGeo, wbcMat, { tube: 'main', cp: 38.6, ang: 250, rad: 0.55 }, 1.3);
+    const pg = spec(this.platGeo, plMat, { tube: 'main', cp: 39.3, ang: 120, rad: 0.55 }, 4.5);
+    pg.userData.ring.scale.setScalar(0.18);
+  }
+
+  buildLights() {
+    this.hemi = new THREE.HemisphereLight(0xffc0b0, 0x2a0408, 0.8);
+    this.scene.add(this.hemi);
+    this.headlamp = new THREE.PointLight(0xfff2ea, 13, 55, 1.15);
+    this.camera.add(this.headlamp);
+    this.headlamp.position.set(0.2, 0.3, 0);
+    if (!this.camera.parent) this.scene.add(this.camera);
+    // warm fill lights in big chambers
+    [[8.5, 0x9b2a2a], [11.5, 0x9b2a2a], [31, 0xb83030], [34.5, 0xb83030]].forEach(([c, col]) => {
+      const l = new THREE.PointLight(col, 14, 22, 1.4); l.position.copy(this.main.sampleAt(this.main.sAtCp(c)).pos); this.root.add(l);
+    });
+  }
+
+  // ---------- queries ----------
+  positionFor(def, target = new THREE.Vector3()) {
+    const cl = def.tube === 'cor' ? this.cor : this.main;
+    const s = cl.sAtCp(def.cp) + (def.ds || 0);
+    const o = cl.sampleAt(s);
+    return cl.pointAt(s, (def.ang || 0) * Math.PI / 180, (def.rad ?? 0) * o.r, target);
+  }
+
+  stopPose(stop) {
+    const cl = stop.tube === 'cor' ? this.cor : this.main;
+    const s = cl.sAtCp(stop.cp);
+    const o = cl.sampleAt(s, cl.makeSample());
+    const pos = o.pos.clone().addScaledVector(o.nor, (stop.lift || 0) * o.r);
+    let look;
+    if (stop.lookCp != null) look = cl.sampleAt(cl.sAtCp(stop.lookCp)).pos.clone().sub(pos).normalize();
+    else look = o.tan.clone();
+    return { pos, look, s, tube: stop.tube || 'main' };
+  }
+
+  /** points along the blood's route from one stop to the next */
+  route(a, b) {
+    const pts = [];
+    const pushMain = (s0, s1) => { if (s1 < s0) s1 += this.main.length; for (let s = s0; s <= s1; s += 1) pts.push(this.main.sampleAt(s).pos.clone()); pts.push(this.main.sampleAt(s1).pos.clone()); };
+    const pushCor = (s0, s1) => { const st = s1 >= s0 ? 1 : -1; for (let s = s0; st > 0 ? s <= s1 : s >= s1; s += st) pts.push(this.cor.sampleAt(s).pos.clone()); pts.push(this.cor.sampleAt(s1).pos.clone()); };
+    const A = this.stopPose(a), B = this.stopPose(b);
+    if (A.tube === 'main' && B.tube === 'main') pushMain(A.s, B.s);
+    else if (A.tube === 'main' && B.tube === 'cor') { pushMain(A.s, this.junction.s); pushCor(1.5, B.s); }
+    else if (A.tube === 'cor' && B.tube === 'main') { pushCor(A.s, 1.5); pushMain(this.junction.s + 0.5, B.s); }
+    else pushCor(A.s, B.s);
+    pts[0].copy(A.pos); pts[pts.length - 1].copy(B.pos);
+    // de-duplicate near-identical points
+    return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1]) > 0.05);
+  }
+
+  /**
+   * Locate a position in the vessel network. track is updated in place:
+   * { mainK, mainS, corK, corS, tube, inMain, inCor }
+   */
+  locate(p, t) {
+    const m = this.main.nearest(p, t.mainK ?? -1, 140);
+    if (m.dist > m.allowed + 4) { const g = this.main.nearest(p, -1); Object.assign(m, g); }
+    t.mainK = m.k; t.mainS = m.s; t.mainDist = m.dist; t.mainAllowed = m.allowed; t.mainCentre = (t.mainCentre || new THREE.Vector3()).copy(m.center);
+    t.inMain = m.dist <= m.allowed;
+    const nearJ = p.distanceTo(this.junction.centre) < 14 || t.tube === 'cor';
+    if (nearJ || t.corK == null) {
+      const c = this.cor.nearest(p, t.tube === 'cor' ? t.corK : -1, 120);
+      t.corK = c.k; t.corS = c.s; t.corDist = c.dist; t.corAllowed = c.allowed; t.corBeyond = c.beyond;
+      t.corCentre = (t.corCentre || new THREE.Vector3()).copy(c.center);
+      t.inCor = !c.beyond && c.dist <= c.allowed;
+    } else t.inCor = false;
+    if (t.inCor && (!t.inMain || t.corS > 2.2)) t.tube = 'cor';
+    else if (t.inMain) t.tube = 'main';
+    return t;
+  }
+
+  regionName(t) {
+    if (t.tube === 'cor') return this.cor.regionNames[this.cor.region[Math.round(Math.min(this.cor.M - 1, t.corK))]];
+    return this.main.regionNames[this.main.region[Math.round(t.mainK) % this.main.M]];
+  }
+
+  /** true if p is inside a navigable lumen (used for hotspot line-of-sight) */
+  inLumen(p, hintK = -1) {
+    const m = this.main.nearest(p, hintK, 300);
+    if (m.dist < this.main.sampleAt(m.s).r * 0.92) return true;
+    if (p.distanceTo(this.junction.centre) < 45) {
+      const c = this.cor.nearest(p, -1);
+      if (!c.beyond && c.dist < this.cor.sampleAt(c.s).r * 0.92) return true;
+    }
+    return false;
+  }
+
+  /** world position for generated anchors (alveolus, muscle fibre, coronary opening) */
+  anchorPosition(def) {
+    if (def.anchor === 'ostium') return this.junction.ostium.clone().lerp(this.junction.centre, 0.18);
+    const s = this.main.sAtCp(def.cp);
+    const p = this.main.sampleAt(s).pos.clone();
+    if (def.anchor === 'alveolus' && this.alveoli?.length) {
+      let best = this.alveoli[0]; this.alveoli.forEach(a => { if (a.c.distanceTo(p) < best.c.distanceTo(p)) best = a; });
+      return best.c.clone().lerp(p, 0.25);
+    }
+    if (def.anchor === 'fibre' && this.fibres?.length) {
+      let bestQ = null, bd = 1e9;
+      this.fibres.forEach(f => { const t = Math.max(-11, Math.min(11, tmpV.copy(p).sub(f.c).dot(f.dir))); const q = f.c.clone().addScaledVector(f.dir, t); const d = q.distanceTo(p); if (d < bd) { bd = d; bestQ = q; } });
+      return bestQ.lerp(p, 0.35);
+    }
+    return p;
+  }
+
+  /** valve arclengths on the main loop (for back-flow blocking) */
+  valveList() { return this.valves.items.map(v => ({ id: v.id, s: v.s, name: v.info.name })); }
+
+  // ---------- per-frame ----------
+  update(dt, time, camPos, track, settings) {
+    heart.update(dt);
+    beatUniforms.uA.value = heart.A; beatUniforms.uV.value = heart.V; beatUniforms.uP.value = heart.P;
+    beatUniforms.uAmp.value = heart.amp; beatUniforms.uTime.value = time;
+    this.valves.update(heart, time);
+    const camS = track.mainS ?? 0;
+    this.rbc.update(dt, camS, heart, camPos);
+    this.wbc.update(dt, camS, heart, camPos, 1.6);
+    this.plt.update(dt, camS, heart, camPos, 0.5);
+    const corNear = track.tube === 'cor' || camPos.distanceTo(this.junction.centre) < 30;
+    this.corRbc.mesh.visible = corNear;
+    if (corNear) this.corRbc.update(dt, 0, heart, camPos);
+    const mol = settings.showMolecules !== false;
+    this.lungExchange.update(dt, time, camPos, mol);
+    this.tissueExchange.update(dt, time, camPos, mol);
+    this.myoExchange.update(dt, time, camPos, mol);
+    const scale = (window.innerHeight * (this.renderScale || 1)) / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    [this.lungExchange, this.tissueExchange, this.myoExchange].forEach(e => { e.mat.uniforms.uScale.value = scale; });
+    // pacemaker flashes just before each atrial contraction
+    const ph = heart.phase;
+    const flash = ph > 0.92 || ph < 0.05 ? 1 : 0.15;
+    this.pacemaker.mat.emissiveIntensity += (flash * 1.6 - this.pacemaker.mat.emissiveIntensity) * Math.min(1, dt * 12);
+    this.pacemaker.spr.material.opacity = 0.25 + 0.6 * Math.min(1, this.pacemaker.mat.emissiveIntensity / 1.6);
+    // myocardium contracts with ventricles
+    if (this.myoMesh) this.myoMesh.scale.setScalar(1);
+    this.specimens.children.forEach((g, i) => {
+      g.userData.spin.rotation.x = time * 0.4 + i; g.userData.spin.rotation.y = time * 0.25;
+      g.userData.ring.rotation.y = time * 0.6; g.userData.ring.rotation.x = Math.PI / 2 + Math.sin(time * 0.5) * 0.3;
+    });
+    // atmosphere follows region
+    const reg = this.regionName(track);
+    const target = tmpColor.setHex(FOG[reg] ?? 0x26070b);
+    this.fogColor.lerp(target, Math.min(1, dt * 1.5));
+    this.scene.fog.color.copy(this.fogColor);
+    this.scene.background.copy(this.fogColor);
+    const capillary = reg === 'lung' || reg === 'syscap' || reg === 'myo';
+    const dens = capillary ? 0.018 : 0.03;
+    this.scene.fog.density += (dens - this.scene.fog.density) * Math.min(1, dt * 2);
+  }
+
+  dispose() {
+    this.scene.remove(this.root);
+    if (this.hemi) this.scene.remove(this.hemi);
+    if (this.headlamp) this.camera.remove(this.headlamp);
+    this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); } });
+    this.disposables.forEach(d => d.dispose && d.dispose());
+  }
+}
+const tmpColor = new THREE.Color();
