@@ -8,7 +8,7 @@ export const VOCAB = {
   'atrium': 'An upper chamber of the heart that receives blood from veins (plural: atria).',
   'backflow': 'Blood flowing in the wrong direction. Valves prevent it.',
   'biconcave': 'Dished inwards on both sides – the shape of a red blood cell.',
-  'capillary': 'A tiny blood vessel with walls one cell thick, where substances are exchanged with cells.',
+  'capillary': 'A tiny blood vessel whose wall is a single layer of thin endothelial cells (one cell thick), where substances are exchanged with cells.',
   'cardiac muscle': 'The type of muscle in the heart wall; it contracts continuously without tiring.',
   'cholesterol': 'A fatty substance carried in the blood; high levels increase the risk of coronary heart disease.',
   'clot': 'A plug formed (with help from platelets) to seal a wound.',
@@ -46,7 +46,7 @@ export const VOCAB = {
   'systemic circulation': 'The circuit from the heart to the body tissues and back.',
   'urea': 'A waste product made in the liver and carried in plasma to the kidneys.',
   'valve': 'A structure that prevents blood flowing backwards.',
-  'vein': 'A blood vessel that carries blood towards the heart. Thin walls, wide lumen, valves.',
+  'vein': 'A blood vessel that carries blood towards the heart. Thinner walls and a wider lumen than an artery; many veins (for example in the legs) have valves.',
   'vena cava': 'The largest vein; returns deoxygenated blood from the body to the right atrium.',
   'ventricle': 'A lower, muscular chamber of the heart that pumps blood out into an artery.',
   'white blood cell': 'A cell of the immune system that defends the body against pathogens; it has a nucleus.'

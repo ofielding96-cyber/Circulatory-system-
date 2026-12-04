@@ -14,7 +14,7 @@ function certificateHTML(d) {
     <h1>Bloodstream Expedition</h1>
     <p>This certifies that</p>
     <div class="name">${esc(d.name || 'Expedition scientist')}</div>
-    <p>has completed a virtual field trip through the human double circulatory system,<br>investigating the heart, blood vessels, blood, gas exchange and coronary heart disease<br>(AQA GCSE Biology 8461 · 4.2 Organisation).</p>
+    <p>has completed the ${esc(certificateReady(d).mode.name)} expedition – a virtual field trip through the human double circulatory system,<br>investigating the heart, blood vessels, blood, gas exchange and coronary heart disease<br>(AQA GCSE Biology 8461 · 4.2 Organisation).</p>
     <div class="badges-row">${badges.map(b => `<span>${esc(b.name)}</span>`).join('')}</div>
     <p style="margin-top:18px">Awarded ${date()}</p>
   </div>`;
@@ -82,7 +82,7 @@ export function downloadReport(app) {
 export function openCertificate(app) {
   const d = app.store.data;
   const c = certificateReady(d);
-  if (!c.ready) { toast('Complete all stops, investigations and exam sections to unlock your certificate.', 'warn'); return; }
+  if (!c.ready) { toast(`Complete the tasks for the ${c.mode.name} expedition to unlock your certificate (see Badges for the list).`, 'warn'); return; }
   const body = h('div', {}, h('div', { html: certificateHTML(d) }),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => { document.getElementById('print-root').innerHTML = certificateHTML(d); setTimeout(() => window.print(), 50); } }, 'Print certificate'),
       d.name ? null : h('span', { class: 'small muted' }, 'Add your name in Settings to personalise it.')));

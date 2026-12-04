@@ -1,9 +1,10 @@
-// Eleven anatomical environments ("stops"), grouped into nine checkpoints.
+// Twelve anatomical environments ("stops"), grouped into nine checkpoints.
 // cp = control-point position on the route (see world/pathData.js).
 // zone = range of the route that counts as being "in" this stop.
 
 export const STOPS = [
-  { id: 'vc', checkpoint: 'c1', name: 'Vena cava', tube: 'main', cp: 2.0, lookCp: 3.4, zone: [0, 7] },
+  { id: 'vein', checkpoint: 'c1', name: 'Vein in the leg', tube: 'main', cp: 1.05, lookCp: 2.4, zone: [0, 3.55] },
+  { id: 'vc', checkpoint: 'c1', name: 'Vena cava', tube: 'main', cp: 4.35, lookCp: 6.4, zone: [3.55, 7] },
   { id: 'ra', checkpoint: 'c2', name: 'Right atrium', tube: 'main', cp: 7.75, lookCp: 10, zone: [7, 10] },
   { id: 'rv', checkpoint: 'c3', name: 'Right ventricle', tube: 'main', cp: 11.2, lookCp: 14, zone: [10, 14] },
   { id: 'pa', checkpoint: 'c4', name: 'Pulmonary artery', tube: 'main', cp: 15.0, lookCp: 16.6, zone: [14, 19] },
@@ -17,9 +18,9 @@ export const STOPS = [
 ];
 
 export const CHECKPOINTS = [
-  { id: 'c1', n: 1, title: 'Vena cava', stops: ['vc'], circuit: 'Systemic (returning)',
-    brief: 'You have been injected into a vein in the leg and swept towards the heart. Blood here has given up much of its oxygen to body cells.',
-    focus: 'Veins, valves and the components of blood.' },
+  { id: 'c1', n: 1, title: 'Leg vein & vena cava', stops: ['vein', 'vc'], circuit: 'Systemic (returning)',
+    brief: 'You have been injected into a vein in the leg. Blood here has given up much of its oxygen to body cells and is at low pressure. Watch the valves, then join the vena cava – the large vein that returns blood to the heart.',
+    focus: 'Veins, valves that prevent backflow, and the components of blood.' },
   { id: 'c2', n: 2, title: 'Right atrium', stops: ['ra'], circuit: 'Heart – right side',
     brief: 'The first chamber of the heart. Watch the thin atrial walls squeeze and look for the cells that set the pace of every heartbeat.',
     focus: 'Atria, the pacemaker and atrioventricular valves.' },

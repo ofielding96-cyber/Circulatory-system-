@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Centreline } from './centreline.js';
-import { MAIN_CPS, MAIN_REGIONS, TRANSLUCENT_RANGES, CORONARY_JUNCTION_CPF, CORONARY_FIXED, PLAQUE_RANGE, cp as mkcp } from './pathData.js';
+import { MAIN_CPS, MAIN_REGIONS, TRANSLUCENT_RANGES, CORONARY_JUNCTION_CPF, CORONARY_FIXED, PLAQUE_RANGE, BRANCHES, cp as mkcp } from './pathData.js';
 import { buildTubeGeometry } from './tube.js';
 import { makeWallMaterial, beatUniforms } from './materials.js';
 import { makeLiningTexture, makeStriationTexture, makeGlowTexture } from './textures.js';
 import { Valves } from './valves.js';
-import { FlowSystem, makeRBCGeometry, makeWBCGeometry, makePlateletGeometry, RBC_RADIUS } from './cells.js';
+import { FlowSystem, makeRBCGeometry, makeRBCMaterial, makeWBCGeometry, makePlateletGeometry, RBC_RADIUS } from './cells.js';
 import { ExchangeParticles } from './exchange.js';
 import { noise3, rng } from './noise.js';
 import { heart } from '../core/heart.js';
 
 export const QUALITY = {
-  high: { ringStep: 0.3, radial: 44, rbc: 700, platelets: 40, wbc: 6, corRbc: 140, particles: 150, tex: 512, pixelRatio: 1.5 },
-  low: { ringStep: 0.6, radial: 24, rbc: 320, platelets: 16, wbc: 3, corRbc: 60, particles: 60, tex: 256, pixelRatio: 0.85 }
+  high: { ringStep: 0.3, radial: 44, rbc: 600, platelets: 40, wbc: 6, corRbc: 140, particles: 150, tex: 512, pixelRatio: 1.5 },
+  low: { ringStep: 0.6, radial: 24, rbc: 280, platelets: 16, wbc: 3, corRbc: 60, particles: 60, tex: 256, pixelRatio: 0.85 }
 };
 
+// Depth haze per environment: a soft reddish haze (like light scattering in
+// plasma) rather than black, so distant structures fade but stay readable.
 const FOG = {
-  vein: 0x1d0508, vc: 0x1f0508, ra: 0x24060a, rv: 0x24060a, pa: 0x26070b,
-  lung: 0x3b1d27, pv: 0x3a0709, la: 0x3a0709, lv: 0x38070a, aorta: 0x3d080b,
-  syscap: 0x341419, coronary: 0x3a080b, myo: 0x341419
+  vein: 0x2b0b10, vc: 0x2d0b0f, ra: 0x320c10, rv: 0x330c10, pa: 0x360d11,
+  lung: 0x4a2a33, pv: 0x420d10, la: 0x430d10, lv: 0x420d10, aorta: 0x470e11,
+  syscap: 0x452128, coronary: 0x450e11, myo: 0x452128
 };
 
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
@@ -35,6 +37,13 @@ export class World {
     this.oxygenSupply = 1;
     this.fogColor = new THREE.Color(FOG.vc);
     this.showMolecules = true;
+    this.clearZones = []; // [{p, r}] where blood cells are thinned (set by the app per stop)
+  }
+
+  /** zones round hotspots of the current stop, plus the centre of any nearby valve */
+  setClearZones(zones, camPos) {
+    const vz = (this.valves?.items || []).filter(v => !camPos || v.C.distanceTo(camPos) < 24).map(v => ({ p: v.C, r: v.R * 0.75 }));
+    this.clearZones = [...zones, ...vz];
   }
 
   track(obj) { this.disposables.push(obj); return obj; }
@@ -68,12 +77,15 @@ export class World {
     this.plaqueS = [PLAQUE_RANGE[0] * this.cor.length, PLAQUE_RANGE[1] * this.cor.length];
 
     progress(0.2, 'Building vessel and chamber walls…');
+    this.planBranches();
     this.wallMat = this.track(makeWallMaterial({ map: this.liningTex, key: 'main',
-      hole: { uHoleC: { value: this.junction.ostium.clone() }, uHoleR: { value: 1.45 } } }));
-    this.capMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.36, rim: 0xff9aa8, rimStrength: 0.5, key: 'cap' }));
+      holes: [{ c: this.junction.ostium.clone(), r: 1.45 }, ...this.branches.map(b => ({ c: b.mouth, r: b.r * 1.08 }))] }));
+    // capillary walls: a single thin layer of endothelial cells – mostly see-through,
+    // with a rim that outlines the tube, so surrounding alveoli / body cells are visible
+    this.capMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.2, rim: 0xffb0b8, rimStrength: 0.35, key: 'cap' }));
     this.corMat = this.track(makeWallMaterial({ map: this.liningTex, key: 'cor',
-      hole: { uHoleC: { value: this.junction.centre.clone() }, uHoleR: { value: J.r * 0.93 } } }));
-    this.myoMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.38, rim: 0xff9aa8, rimStrength: 0.5, key: 'myo' }));
+      holes: [{ c: this.junction.centre.clone(), r: J.r * 0.93 }] }));
+    this.myoMat = this.track(makeWallMaterial({ map: this.liningTex, translucent: true, opacity: 0.22, rim: 0xffb0b8, rimStrength: 0.35, key: 'myo' }));
 
     // split the main loop into chunks (better culling + translucent capillaries)
     const cuts = new Set([0, this.main.cps.length]);
@@ -98,6 +110,8 @@ export class World {
     const end = this.cor.sampleAt(this.cor.length - 0.01, this.cor.makeSample());
     const capDisc = new THREE.Mesh(new THREE.CircleGeometry(end.r * 1.15, 24), new THREE.MeshBasicMaterial({ color: 0x2a0a10 }));
     capDisc.position.copy(end.pos); capDisc.lookAt(end.pos.clone().sub(end.tan)); this.root.add(capDisc);
+
+    this.buildBranches();
 
     progress(0.5, 'Fitting heart valves…');
     await nextFrame();
@@ -127,58 +141,121 @@ export class World {
     await nextFrame();
   }
 
+  // ---------- side branches ----------
+  planBranches() {
+    const cl = this.main;
+    this.branches = BRANCHES.map(b => {
+      const s = cl.sAtCp(b.cpf), o = cl.sampleAt(s, cl.makeSample());
+      const d = new THREE.Vector3(...b.dir).normalize();
+      d.addScaledVector(o.tan, -d.dot(o.tan) * 0.8).normalize();
+      const rMain = o.r * (1 + o.shape.x);
+      return { ...b, s, centre: o.pos.clone(), rMain, d, mouth: o.pos.clone().addScaledVector(d, o.r), col: o.col.getHex(), art: o.beat.z };
+    });
+  }
+
+  /** stub vessels: their insides are visible through openings in the main wall */
+  buildBranches() {
+    const q = this.q;
+    this.branches.forEach(b => {
+      const side = new THREE.Vector3().crossVectors(b.d, new THREE.Vector3(0.3, 0.2, 1).normalize()).normalize();
+      const pts = [
+        b.centre.clone().addScaledVector(b.d, b.rMain * 0.45),
+        b.centre.clone().addScaledVector(b.d, b.rMain + 1.6 * b.r),
+        b.centre.clone().addScaledVector(b.d, b.rMain + 6 * b.r).addScaledVector(side, 1.2 * b.r),
+        b.centre.clone().addScaledVector(b.d, b.rMain + 11 * b.r).addScaledVector(side, 2.6 * b.r)
+      ];
+      const col = new THREE.Color(b.col).multiplyScalar(0.95).getHex();
+      const cps = pts.map((p, i) => mkcp(p.toArray(), b.r * (i === 0 ? 1.15 : 1 - 0.08 * i), b.kind, { art: b.kind === 'artery' ? b.art * 0.8 : 0, col, ribs: b.kind === 'artery' ? 0.8 : 0 }));
+      const cl = new Centreline(cps, [b.kind], { closed: false, samplesPerSeg: 20, margin: 0.2 });
+      const mat = this.track(makeWallMaterial({ map: this.liningTex, key: 'branch', holes: [{ c: b.centre, r: b.rMain * 0.97 }] }));
+      const g = this.track(buildTubeGeometry(cl, 0, cl.length, { ringStep: q.ringStep * 1.5, radial: Math.max(16, Math.round(q.radial * 0.5)) }));
+      this.root.add(new THREE.Mesh(g, mat));
+      const end = cl.sampleAt(cl.length - 0.02, cl.makeSample());
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(end.r * 1.2, 20), new THREE.MeshBasicMaterial({ color: 0x1a0507 }));
+      cap.position.copy(end.pos); cap.lookAt(end.pos.clone().sub(end.tan)); this.root.add(cap);
+      b.cl = cl;
+    });
+  }
+
   // ---------- environments ----------
+  /**
+   * Lung: the pulmonary capillary runs over grape-like CLUSTERS of alveoli at
+   * the ends of tiny airways. Alveoli are solid, pale air sacs (not see-through
+   * layers), so they read clearly against the red capillary.
+   */
   buildLungs() {
     const cl = this.main, rand = rng(21);
     const sA = cl.sAtCp(20), sB = cl.sAtCp(24.2);
     const capPts = [];
-    for (let s = cl.sAtCp(18.5); s < cl.sAtCp(25.6); s += 0.6) { const o = cl.sampleAt(s); capPts.push({ p: o.pos.clone(), r: o.r }); }
-    const alv = [];
-    for (let s = sA + 0.6; s < sB; s += 1.9) {
-      for (let n = 0; n < 2; n++) {
-        const R = 1.9 + rand() * 0.9, ang = rand() * Math.PI * 2;
-        const r = cl.sampleAt(s).r;
-        const c = cl.pointAt(s, ang, r + R + 0.12, new THREE.Vector3());
-        const okCap = capPts.every(cp => cp.p.distanceTo(c) >= R + cp.r + 0.08);
-        const okAlv = alv.every(a => a.c.distanceTo(c) >= (a.r + R) * 0.92);
-        if (okCap && okAlv) alv.push({ c, r: R, sNear: s });
+    for (let s = cl.sAtCp(18.5); s < cl.sAtCp(25.6); s += 0.5) { const o = cl.sampleAt(s); capPts.push({ p: o.pos.clone(), r: o.r }); }
+    const clearOfCap = (c, R) => capPts.every(cp => cp.p.distanceTo(c) >= R + cp.r + 0.1);
+    const alv = [], clusters = [];
+    let side = 0;
+    for (let s = sA + 0.8; s < sB - 0.5; s += 2.6) {
+      const o = cl.sampleAt(s, cl.makeSample());
+      const ang = side * Math.PI * 0.95 + (rand() - 0.5) * 1.2; side++;
+      const Rc = 2.4 + rand() * 0.6;
+      const cc = cl.pointAt(s, ang, o.r + Rc + 0.35, new THREE.Vector3());
+      const out = cc.clone().sub(o.pos).normalize();
+      if (clusters.some(k => k.c.distanceTo(cc) < 4.2)) continue;
+      const members = [];
+      for (let n = 0; n < 9 && members.length < 6; n++) {
+        const R = 1.0 + rand() * 0.55;
+        const off = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize().multiplyScalar(1.2 + rand() * 0.6);
+        const c = cc.clone().add(off);
+        if (!clearOfCap(c, R)) continue;
+        if (members.some(m => m.c.distanceTo(c) < (m.r + R) * 0.72)) continue;
+        if (alv.some(m => m.c.distanceTo(c) < (m.r + R) * 0.9 && !members.includes(m))) continue;
+        const a = { c, r: R, sNear: s }; members.push(a); alv.push(a);
       }
+      if (members.length) clusters.push({ c: cc, out, members, s });
     }
-    this.alveoli = alv;
-    const geos = [], netGeos = [];
+    this.alveoli = alv; this.alvClusters = clusters;
+    const detail = this.qualityName === 'low' ? 2 : 3;
+    const geos = [], netGeos = [], ductGeos = [];
     alv.forEach((a, i) => {
-      let g = new THREE.IcosahedronGeometry(a.r, this.qualityName === 'low' ? 2 : 3);
+      let g = new THREE.IcosahedronGeometry(a.r, detail);
       g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
       const p = g.attributes.position, v = new THREE.Vector3();
       for (let k = 0; k < p.count; k++) {
         v.fromBufferAttribute(p, k);
-        const n = noise3(v.x * 0.9 + i, v.y * 0.9, v.z * 0.9) * 0.07;
+        const n = noise3(v.x * 1.4 + i, v.y * 1.4, v.z * 1.4) * 0.06;
         v.multiplyScalar(1 + n).add(a.c); p.setXYZ(k, v.x, v.y, v.z);
       }
-      g.computeVertexNormals();
-      geos.push(g);
-      // capillary network wrapping each alveolus (decorative, not navigable)
-      for (let k = 0; k < 4; k++) {
+      g.computeVertexNormals(); geos.push(g);
+      // capillary network over each alveolus (decorative, not navigable)
+      for (let k = 0; k < 3; k++) {
         const axis = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
         const start = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(axis).normalize();
         const pts = [];
-        const span = 1.6 + rand() * 1.6;
-        for (let t = 0; t <= 10; t++) pts.push(start.clone().applyAxisAngle(axis, span * t / 10).multiplyScalar(a.r + 0.08).add(a.c));
-        netGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.09, 5));
+        const span = 1.4 + rand() * 1.4;
+        for (let t = 0; t <= 10; t++) pts.push(start.clone().applyAxisAngle(axis, span * t / 10).multiplyScalar(a.r + 0.05).add(a.c));
+        netGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.065, 5));
       }
     });
-    const alvMat = this.track(new THREE.MeshStandardMaterial({ color: 0xf4c2c8, emissive: 0x401822, roughness: 0.4, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }));
+    // alveolar ducts: each cluster sits on the end of a tiny airway
+    const tip = new THREE.Vector3();
+    clusters.forEach(k => {
+      tip.copy(k.c).addScaledVector(k.out, 7).add(new THREE.Vector3(0, 3, 0));
+      const curve = new THREE.CatmullRomCurve3([k.c.clone(), k.c.clone().addScaledVector(k.out, 2.5), tip.clone()]);
+      ductGeos.push(new THREE.TubeGeometry(curve, 16, 0.5, 10));
+    });
+    const alvMat = this.track(new THREE.MeshStandardMaterial({ color: 0xf0cfcf, roughness: 0.85, emissive: 0x2a1418 }));
+    alvMat.onBeforeCompile = (sh) => {
+      // faint rim light: thin, moist walls catching the light
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        float aRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
+        outgoingLight += vec3(0.30, 0.20, 0.22) * aRim;
+        #include <opaque_fragment>`);
+    };
     const merged = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose());
-    const alvMesh = new THREE.Mesh(merged, alvMat); alvMesh.renderOrder = 3; this.root.add(alvMesh);
-    const netMat = this.track(new THREE.MeshStandardMaterial({ color: 0xa8202c, emissive: 0x50080e, roughness: 0.5, transparent: true, opacity: 0.8 }));
-    const net = this.track(mergeGeometries(netGeos)); netGeos.forEach(g => g.dispose());
-    this.root.add(new THREE.Mesh(net, netMat));
-    // airway (bronchiole) feeding the alveoli
-    const mid = alv.length ? alv[Math.floor(alv.length / 2)].c : cl.sampleAt((sA + sB) / 2).pos;
-    const air = new THREE.CatmullRomCurve3([mid.clone().add(new THREE.Vector3(0, 3, 2)), mid.clone().add(new THREE.Vector3(1, 8, 5)), mid.clone().add(new THREE.Vector3(0, 16, 10))]);
-    const airMesh = new THREE.Mesh(this.track(new THREE.TubeGeometry(air, 20, 1.3, 12)), alvMat);
-    airMesh.renderOrder = 3; this.root.add(airMesh);
-    const glow = new THREE.PointLight(0xffe4ea, 9, 30, 1.2); glow.position.copy(mid).add(new THREE.Vector3(0, 4, 0)); this.root.add(glow);
+    this.root.add(new THREE.Mesh(merged, alvMat));
+    const netMat = this.track(new THREE.MeshStandardMaterial({ color: 0xa0222c, roughness: 0.7 }));
+    if (netGeos.length) { const net = this.track(mergeGeometries(netGeos)); netGeos.forEach(g => g.dispose()); this.root.add(new THREE.Mesh(net, netMat)); }
+    const airMat = this.track(new THREE.MeshStandardMaterial({ color: 0xe6d6cc, roughness: 0.8 }));
+    if (ductGeos.length) { const d = this.track(mergeGeometries(ductGeos)); ductGeos.forEach(g => g.dispose()); this.root.add(new THREE.Mesh(d, airMat)); }
+    const mid = clusters.length ? clusters[Math.floor(clusters.length / 2)].c : cl.sampleAt((sA + sB) / 2).pos;
+    const glow = new THREE.PointLight(0xfff0ee, 3, 30, 1.0); glow.position.copy(mid).add(new THREE.Vector3(0, 4, 0)); this.root.add(glow);
     this.lungExchange = new ExchangeParticles({ cl, s0: sA, s1: sB, sources: alv, mode: 'lung', count: this.q.particles, glowTex: this.glowTex, seed: 4 });
     this.root.add(this.lungExchange.points);
   }
@@ -208,8 +285,23 @@ export class World {
       return g;
     });
     this.striationTex.repeat.set(1, 6);
-    const mat = this.track(new THREE.MeshStandardMaterial({ map: this.striationTex, color: 0xd88a90, roughness: 0.6, emissive: 0x2a0508 }));
+    const mat = this.track(new THREE.MeshStandardMaterial({ map: this.striationTex, color: 0xd28a8e, roughness: 0.8 }));
     if (geos.length) { const m = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose()); this.root.add(new THREE.Mesh(m, mat)); }
+    // nuclei lying just under the surface of each muscle cell
+    const nuc = [], nucGeo = new THREE.SphereGeometry(0.22, 10, 8); nucGeo.scale(1, 2.6, 0.6);
+    const tmpQ = new THREE.Quaternion();
+    fibres.forEach(f => {
+      const side = new THREE.Vector3(0, 1, 0).cross(f.dir).normalize();
+      for (let k = 0; k < 4; k++) {
+        const t = (rand() - 0.5) * LEN * 0.8, a = rand() * Math.PI * 2;
+        const radial = side.clone().applyAxisAngle(f.dir, a);
+        const g = nucGeo.clone();
+        g.applyQuaternion(tmpQ.setFromUnitVectors(new THREE.Vector3(0, 1, 0), f.dir));
+        g.translate(...f.c.clone().addScaledVector(f.dir, t).addScaledVector(radial, FR * 0.97).toArray());
+        nuc.push(g);
+      }
+    });
+    if (nuc.length) { const m = this.track(mergeGeometries(nuc)); nuc.forEach(g => g.dispose()); this.root.add(new THREE.Mesh(m, this.track(new THREE.MeshStandardMaterial({ color: 0x5a3a78, roughness: 0.7 })))); }
     // sources for diffusion: nearest point on a fibre to the capillary
     const sources = [];
     for (let s = sA; s < sB; s += 1.6) {
@@ -224,7 +316,7 @@ export class World {
     }
     this.tissueExchange = new ExchangeParticles({ cl, s0: sA, s1: sB, sources: sources.length ? sources : [{ c: mid, r: 1, sNear: (sA + sB) / 2 }], mode: 'tissue', count: this.q.particles, glowTex: this.glowTex, seed: 6 });
     this.root.add(this.tissueExchange.points);
-    const l = new THREE.PointLight(0xffd8d8, 8, 30, 1.2); l.position.copy(mid).addScaledVector(e2, 6); this.root.add(l);
+    const l = new THREE.PointLight(0xffe0d8, 3.5, 30, 1.0); l.position.copy(mid).addScaledVector(e2, 6); this.root.add(l);
   }
 
   buildMyocardium() {
@@ -255,7 +347,7 @@ export class World {
     });
     this.myoExchange = new ExchangeParticles({ cl, s0: sA, s1: sB, sources: sources.length ? sources : [{ c: mid, r: 1, sNear: (sA + sB) / 2 }], mode: 'tissue', count: Math.round(this.q.particles * 0.6), glowTex: this.glowTex, seed: 8 });
     this.root.add(this.myoExchange.points);
-    const l = new THREE.PointLight(0xffd0d0, 7, 22, 1.2); l.position.copy(mid).add(new THREE.Vector3(0, 4, 0)); this.root.add(l);
+    const l = new THREE.PointLight(0xffd8d0, 3, 22, 1.0); l.position.copy(mid).add(new THREE.Vector3(0, 4, 0)); this.root.add(l);
   }
 
   plaqueProfile(s) {
@@ -296,7 +388,7 @@ export class World {
     const g = new THREE.BufferGeometry(); g.setIndex(index);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
-    if (!this.plaqueMat) this.plaqueMat = this.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, emissive: 0x2a1a00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    if (!this.plaqueMat) this.plaqueMat = this.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: 0x140c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.plaqueMesh = new THREE.Mesh(g, this.plaqueMat);
     this.root.add(this.plaqueMesh);
     // collision: narrowed lumen
@@ -324,7 +416,7 @@ export class World {
       geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.035, 4));
     }
     const m = this.track(mergeGeometries(geos)); geos.forEach(g => g.dispose());
-    this.stentMesh = new THREE.Mesh(m, this.track(new THREE.MeshStandardMaterial({ color: 0xc8d0d8, metalness: 0.9, roughness: 0.25, emissive: 0x202830 })));
+    this.stentMesh = new THREE.Mesh(m, this.track(new THREE.MeshStandardMaterial({ color: 0xb8c0c8, metalness: 0.6, roughness: 0.45, emissive: 0x101418 })));
     this.stentMesh.visible = false;
     this.root.add(this.stentMesh);
   }
@@ -348,22 +440,22 @@ export class World {
   buildPacemaker() {
     const pos = this.positionFor({ tube: 'main', cp: 7.6, ang: 25, rad: 0.88 });
     const g = new THREE.Group(); g.position.copy(pos);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffd0a0, emissive: 0xff9a40, emissiveIntensity: 0.6, roughness: 0.4 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xe8b090, emissive: 0xff9a40, emissiveIntensity: 0.3, roughness: 0.7 });
     const rand = rng(12);
     for (let i = 0; i < 14; i++) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.16 + rand() * 0.12, 10, 8), mat);
       m.position.set((rand() - 0.5) * 1.3, (rand() - 0.5) * 0.6, (rand() - 0.5) * 1.3); g.add(m);
     }
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffb060, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    spr.scale.setScalar(3.5); g.add(spr);
+    spr.scale.setScalar(2.4); g.add(spr);
     this.pacemaker = { group: g, mat, spr };
     this.root.add(g);
   }
 
   buildCells() {
     const q = this.q;
-    this.rbcGeo = this.track(makeRBCGeometry(RBC_RADIUS, this.qualityName === 'low' ? 16 : 28, this.qualityName === 'low' ? 8 : 14));
-    const rbcMat = this.track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.0, emissive: 0x220000 }));
+    this.rbcGeo = this.track(makeRBCGeometry(RBC_RADIUS, this.qualityName === 'low' ? 18 : 32, this.qualityName === 'low' ? 7 : 12));
+    const rbcMat = this.track(makeRBCMaterial({ instanced: true }));
     const main = this.main;
     const oxyMain = (s, smp) => {
       const cpf = (smp.k + smp.f) / main.sps;
@@ -374,11 +466,11 @@ export class World {
     this.oxyMain = oxyMain;
     this.rbc = new FlowSystem({ cl: main, count: q.rbc, geometry: this.rbcGeo, material: rbcMat, kind: 'rbc', oxyFn: oxyMain, seed: 5 });
     this.root.add(this.rbc.mesh);
-    const wbcMat = this.track(new THREE.MeshStandardMaterial({ color: 0xeee4dc, roughness: 0.75, emissive: 0x1a1410 }));
+    const wbcMat = this.track(new THREE.MeshStandardMaterial({ color: 0xe2d8d0, roughness: 0.85, emissive: 0x0a0806 }));
     this.wbcGeo = this.track(makeWBCGeometry(0.8));
     this.wbc = new FlowSystem({ cl: main, count: q.wbc, geometry: this.wbcGeo, material: wbcMat, kind: 'wbc', cellRadius: 0.8, wallBias: 1, speedMul: 0.45, seed: 7, windowAhead: 40 });
     this.root.add(this.wbc.mesh);
-    const plMat = this.track(new THREE.MeshStandardMaterial({ color: 0xe8cf8a, roughness: 0.6, emissive: 0x1a1400 }));
+    const plMat = this.track(new THREE.MeshStandardMaterial({ color: 0xd8c08a, roughness: 0.8 }));
     this.platGeo = this.track(makePlateletGeometry(0.16));
     this.plt = new FlowSystem({ cl: main, count: q.platelets, geometry: this.platGeo, material: plMat, kind: 'platelet', cellRadius: 0.16, seed: 9 });
     this.root.add(this.plt.mesh);
@@ -399,27 +491,33 @@ export class World {
     const spec = (geo, mat, def, scale) => {
       const g = new THREE.Group(); g.position.copy(this.positionFor(def));
       const m = new THREE.Mesh(geo, mat); m.scale.setScalar(scale); g.add(m);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(scale * 0.95, 0.025, 6, 48), ringMat); g.add(ring);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(scale * 1.05, 0.03, 6, 64), ringMat); g.add(ring);
       g.userData.spin = m; g.userData.ring = ring;
       this.specimens.add(g); return g;
     };
-    const specRbcMat = new THREE.MeshStandardMaterial({ color: 0x7a1018, roughness: 0.35, emissive: 0x200000 });
-    spec(this.rbcGeo, specRbcMat, { tube: 'main', cp: 2.35, ang: 230, rad: 0.5 }, 2.2);
-    spec(this.wbcGeo, wbcMat, { tube: 'main', cp: 38.6, ang: 250, rad: 0.55 }, 1.3);
+    const specRbcMat = makeRBCMaterial({ instanced: false }); specRbcMat.color.setHex(0x6e0f17);
+    spec(this.rbcGeo, specRbcMat, { tube: 'main', cp: 5.3, ang: 230, rad: 0.5 }, 2.2);
+    spec(this.wbcGeo, wbcMat, { tube: 'main', cp: 39.0, ang: 250, rad: 0.55 }, 1.3);
     const pg = spec(this.platGeo, plMat, { tube: 'main', cp: 39.3, ang: 120, rad: 0.55 }, 4.5);
     pg.userData.ring.scale.setScalar(0.18);
   }
 
+  /**
+   * Lighting: a soft, even base (hemisphere) plus a gentle lamp carried a few
+   * units AHEAD of the viewer, so the scene in front is lit evenly instead of
+   * nearby cells being blown out to white. Large chambers get a low warm fill.
+   */
   buildLights() {
-    this.hemi = new THREE.HemisphereLight(0xffc0b0, 0x2a0408, 0.8);
+    this.hemi = new THREE.HemisphereLight(0xffdcd2, 0x3a0d12, 1.35);
     this.scene.add(this.hemi);
-    this.headlamp = new THREE.PointLight(0xfff2ea, 13, 55, 1.15);
+    this.headlamp = new THREE.PointLight(0xfff0e8, 9, 60, 1.0);
     this.camera.add(this.headlamp);
-    this.headlamp.position.set(0.2, 0.3, 0);
+    this.headlamp.position.set(0.3, 0.6, -2.5);
+    this.nearFill = new THREE.PointLight(0xffe6dc, 0.9, 10, 1.5);
+    this.camera.add(this.nearFill);
     if (!this.camera.parent) this.scene.add(this.camera);
-    // warm fill lights in big chambers
-    [[8.5, 0x9b2a2a], [11.5, 0x9b2a2a], [31, 0xb83030], [34.5, 0xb83030]].forEach(([c, col]) => {
-      const l = new THREE.PointLight(col, 14, 22, 1.4); l.position.copy(this.main.sampleAt(this.main.sAtCp(c)).pos); this.root.add(l);
+    [[8.5, 0xc0504a], [11.5, 0xc0504a], [31, 0xd05a50], [34.5, 0xd05a50]].forEach(([c, col]) => {
+      const l = new THREE.PointLight(col, 5, 24, 1.2); l.position.copy(this.main.sampleAt(this.main.sAtCp(c)).pos); this.root.add(l);
     });
   }
 
@@ -483,6 +581,13 @@ export class World {
     return this.main.regionNames[this.main.region[Math.round(t.mainK) % this.main.M]];
   }
 
+  /** radius of the vessel nearest to p */
+  lumenRadiusAt(p) {
+    const m = this.main.nearest(p, -1);
+    const c = this.cor.nearest(p, -1);
+    return (!c.beyond && c.dist < m.dist) ? this.cor.sampleAt(c.s).r : this.main.sampleAt(m.s).r;
+  }
+
   /** true if p is inside a navigable lumen (used for hotspot line-of-sight) */
   inLumen(p, hintK = -1) {
     const m = this.main.nearest(p, hintK, 300);
@@ -519,14 +624,20 @@ export class World {
     heart.update(dt);
     beatUniforms.uA.value = heart.A; beatUniforms.uV.value = heart.V; beatUniforms.uP.value = heart.P;
     beatUniforms.uAmp.value = heart.amp; beatUniforms.uTime.value = time;
+    // skeletal muscles round the leg vein squeeze every few seconds (same timing as its valves)
+    const pump = 0.5 + 0.5 * Math.sin(time * Math.PI * 2 / 3.6);
+    const px = Math.max(0, Math.min(1, (pump - 0.3) / 0.4));
+    this.musclePump = px * px * (3 - 2 * px);
+    beatUniforms.uM.value = this.musclePump * (settings.reducedMotion ? 0.4 : 1);
     this.valves.update(heart, time);
     const camS = track.mainS ?? 0;
-    this.rbc.update(dt, camS, heart, camPos);
-    this.wbc.update(dt, camS, heart, camPos, 1.6);
-    this.plt.update(dt, camS, heart, camPos, 0.5);
+    const zones = this.clearZones.length ? this.clearZones : null;
+    this.rbc.update(dt, camS, heart, camPos, 1.15, zones);
+    this.wbc.update(dt, camS, heart, camPos, 1.6, zones);
+    this.plt.update(dt, camS, heart, camPos, 0.5, zones);
     const corNear = track.tube === 'cor' || camPos.distanceTo(this.junction.centre) < 30;
     this.corRbc.mesh.visible = corNear;
-    if (corNear) this.corRbc.update(dt, 0, heart, camPos);
+    if (corNear) this.corRbc.update(dt, 0, heart, camPos, 1.15, zones);
     const mol = settings.showMolecules !== false;
     this.lungExchange.update(dt, time, camPos, mol);
     this.tissueExchange.update(dt, time, camPos, mol);
@@ -536,13 +647,14 @@ export class World {
     // pacemaker flashes just before each atrial contraction
     const ph = heart.phase;
     const flash = ph > 0.92 || ph < 0.05 ? 1 : 0.15;
-    this.pacemaker.mat.emissiveIntensity += (flash * 1.6 - this.pacemaker.mat.emissiveIntensity) * Math.min(1, dt * 12);
-    this.pacemaker.spr.material.opacity = 0.25 + 0.6 * Math.min(1, this.pacemaker.mat.emissiveIntensity / 1.6);
+    this.pacemaker.mat.emissiveIntensity += (flash * 0.9 - this.pacemaker.mat.emissiveIntensity) * Math.min(1, dt * 12);
+    this.pacemaker.spr.material.opacity = 0.12 + 0.4 * Math.min(1, this.pacemaker.mat.emissiveIntensity / 0.9);
     // myocardium contracts with ventricles
     if (this.myoMesh) this.myoMesh.scale.setScalar(1);
     this.specimens.children.forEach((g, i) => {
       g.userData.spin.rotation.x = time * 0.4 + i; g.userData.spin.rotation.y = time * 0.25;
-      g.userData.ring.rotation.y = time * 0.6; g.userData.ring.rotation.x = Math.PI / 2 + Math.sin(time * 0.5) * 0.3;
+      // the specimen ring always faces the viewer, so it reads as a circle, never a line
+      g.userData.ring.quaternion.copy(this.camera.quaternion);
     });
     // atmosphere follows region
     const reg = this.regionName(track);

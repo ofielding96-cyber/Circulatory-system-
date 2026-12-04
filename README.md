@@ -6,11 +6,14 @@ blood, coronary heart disease and gas exchange in the lungs).
 
 Students shrink to cell size and follow the blood through the double circulation:
 
+- **Start:** a vein in the leg (with valves and the muscle pump) → vena cava.
 - **Pulmonary circuit:** vena cava → right atrium → right ventricle → pulmonary artery → lung capillaries and alveoli → pulmonary vein.
 - **Systemic circuit:** left atrium → left ventricle → aorta → a coronary artery narrowed by plaque → body capillaries in muscle → back to the start.
 
 The app is built with Three.js and WebGL using procedural geometry. It has no
 server, no accounts and no API keys, and all progress is saved in the browser.
+
+**Version 2** adds an external anatomical view, scene-based field tasks, Express/Core/Full expedition lengths, a rebuilt red blood cell, softer lighting and many anatomical and scientific refinements. See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -68,8 +71,10 @@ src/core/             heart cycle, audio (Web Audio + speech), saved state, prog
 src/world/            3D world: centreline path, vessel/chamber tubes, wall shader, valves,
                       blood cells (instanced flow), gas-exchange particles, lungs, muscle, plaque
 src/nav/navigator.js  guided flights, free movement, collision, valve back-flow blocking
-src/content/          stops & checkpoints, 40 hotspots, vocabulary, challenges, exam questions
+src/content/          stops & checkpoints, 41 hotspots, vocabulary, challenges, exam questions,
+                      field tasks, expedition lengths, journal literacy help
 src/ui/               hotspot layer, minimap, quiz engine, field journal, investigations,
+                      anatomical (external) view, field tasks,
                       3D mini-viewer, report/certificate, modal helpers
 ```
 
@@ -83,7 +88,9 @@ aortic root.
 ## 4. Implemented features
 
 **Navigation**
-- **Guided trip:** 11 stops grouped into 9 checkpoints. Cinematic flights follow the direction of blood flow, with Previous/Next, Skip and free look at every stop.
+- **Expedition length:** Express (15–20 min, 9 stops), Core (35–45 min, all 12 stops) or Full (everything, including investigations and all exam practice). Choose in the intro or Settings.
+- **Anatomical view (V):** an external, rotatable schematic model of the heart and circulation with a “You are here” marker, cutaway, labels and flow arrows.
+- **Guided trip:** 12 stops grouped into 9 checkpoints. Cinematic flights follow the direction of blood flow, with Previous/Next, Skip and free look at every stop.
 - **Free explore:**
   - movement with WASD/arrow keys and mouse look (pointer lock);
   - adjustable speed and sprint (Shift), up/down (R/F or Space/C);
@@ -94,7 +101,7 @@ aortic root.
 - **Escape** releases the mouse. There is a **no-mouse-lock option** (drag to look, or IJKL keys) and a **reduced-motion** option (fades replace flights, gentler heartbeat, no camera bob).
 
 **Environments**
-- Vena cava with a venous valve, both atria, both ventricles, the pulmonary artery, lung capillaries wrapped around alveoli, the pulmonary vein, the aorta and its arch, a coronary artery with an eccentric fatty plaque (and an optional stent), and capillaries running between striated muscle fibres.
+- A leg vein with two-cusp valves and a muscle pump, the vena cava, both atria, both ventricles, the pulmonary artery, lung capillaries wrapped around alveoli, the pulmonary vein, the aorta and its arch, a coronary artery with an eccentric fatty plaque (and an optional stent), and capillaries running between striated muscle fibres.
 - Organic shapes: noise-displaced, pulsing walls with an endothelium texture. The heartbeat drives the atria, then the ventricles, then the arteries, using a shared shader.
 - Animated tricuspid, pulmonary, bicuspid (mitral) and aortic valves, with tendinous cords and papillary muscles. AV and semilunar valves open and close in the correct phases.
 - The left ventricle wall is visibly thicker than the right.
@@ -106,7 +113,7 @@ aortic root.
 - Blue appears only in schematic overlays such as the minimap, and the legend explains that it is a colour code. On-screen notes say what is drawn to scale and what is illustrative.
 
 **Learning content**
-- 40 hotspots. Each has an explanation, a structure → function link, key vocabulary (with glossary tooltips), a common misconception, **Listen** (text-to-speech) and a quick-check question. Content beyond GCSE is tagged "Beyond GCSE".
+- 41 hotspots. Each has an explanation, a structure → function link, key vocabulary (with glossary tooltips), a common misconception, **Listen** (text-to-speech) and a quick-check question. Content beyond GCSE is tagged "Beyond GCSE".
 - Checkpoint challenges with feedback: multiple choice, matching, sequencing and short-answer questions with mark-scheme self-check. Each is tagged AO1/AO2/AO3.
 - **Field journal** (8 tabs), with written work autosaved to localStorage:
   - observations and predictions with the evidence found;
@@ -122,12 +129,13 @@ aortic root.
 - **Exam practice** in six sections (AO1–AO3). It includes a heart diagram identification question, a blood-pressure graph data question, 2–3 mark explanations and a **6-mark extended response**. Extended answers are self-assessed with a level descriptor and indicative content; they are not keyword-marked.
 
 **Motivation and UI**
-- **Progress:** a weighted percentage made up of visits 15%, hotspots 30%, challenges 25%, investigations 15% and exam 15%.
+- **Field tasks:** six tasks completed by acting in the 3D scene (valve timing, locating the pacemaker, probing wall thickness, facing downstream, observing a capillary, changing a coronary plaque), each with a follow-up question.
+- **Progress:** a weighted percentage of what the chosen expedition includes (visits 12%, hotspots 25%, field tasks 10%, challenges 23%, investigations 15%, exam 15%, re-weighted when a mode leaves a part out).
 - Checkpoint status ticks and a discovery count.
 - Six badges (Heart Explorer, Blood Vessel Specialist, Gas Exchange Expert, Cardiovascular Investigator, Keen Observer, Circulatory System Master) and a printable **certificate**.
 - The HUD has a collapsible panel, a minimap you can click to travel, the current location with circuit and blood-state chips, an audio toggle (heartbeat and ambient sound), fullscreen, help and settings.
 - **Settings:** quality, mouse sensitivity, speed, volume, large text, a dyslexia-friendly mode (Verdana-style font, spacing, cream panels), reduced motion, invert Y, auto-narration and reset progress.
-- **Keyboard:** **E** examines the targeted hotspot, **H** opens help, **M** toggles the map, **G** switches guided/free and **N/P** go to the next/previous stop.
+- **Keyboard:** **E** examines the targeted hotspot, **V** opens the anatomical view, **H** opens help, **M** toggles the map, **G** switches guided/free and **N/P** go to the next/previous stop.
 - **Robustness:**
   - a loading screen with progress;
   - clear messages for missing WebGL, build failure and a lost graphics context;
@@ -137,16 +145,43 @@ aortic root.
 ## 5. Known limitations
 
 - The anatomy is **stylised and not to scale**. Cells are hugely enlarged, the chambers are simplified tubes, and the route visits one representative capillary bed and one coronary branch.
-- Free mode follows the vessel network. You cannot leave the lumen or explore side branches, apart from the coronary artery.
-- The heart model has one chamber per side in sequence; the septum is suggested rather than modelled as a shared wall. Valves are simplified: three cusps for the semilunar valves and an approximated leaflet count for the AV valves.
+- Free mode follows the vessel network. You cannot leave the lumen or enter side branches, apart from the coronary artery.
+- Inside the immersive view the chambers are visited in sequence along one path; the septum is shown as a bulge into the right ventricle and its curve is subtle on screen. The anatomical view shows the septum and wall thicknesses clearly in cutaway.
+- The anatomical view is a schematic: chamber shapes, vessel routes and the lungs/body beds are simplified and not to scale, and it is a separate model from the immersive scene.
+- Side branches (aortic arch branches, tributaries) are short stubs with real openings; you cannot travel into them.
+- Field-task wall readings use typical adult values (RV 3–5 mm, LV 10–15 mm); they are not measured from the model. Field-task timing checks use frame time, so on very slow devices the hold timers run slower than real time.
+- Blood cells can still overlap the plaque and valve leaflets slightly at times; cells are thinned near structures but not collision-tested against them. Valves are simplified: three cusps for the semilunar valves and an approximated leaflet count for the AV valves.
 - Investigation C is a qualitative teaching model. It does not use Poiseuille flow or any real physiological data.
 - Text-to-speech voices depend on the browser and operating system, and some school builds have no voices. Audio starts only after the first click, which is a browser policy.
 - Very old integrated GPUs may still run slowly on the Low setting. Pointer lock is unavailable in some embedded or VLE iframes; use the "no mouse lock" option there.
 - Progress is stored per browser and per device. Clearing site data, or using a private window, removes it. Use the journal's download feature to keep a copy.
 - Running from `file://` works in all major browsers. Some locked-down school machines block downloads from local files; use the Print option instead.
 
+## 5a. Testing checklist
+
+Automated checks were run in headless Chromium (software WebGL, SwiftShader) with Playwright. "Automated" items were exercised by scripts; "Manual" items need a person on real hardware.
+
+| Area | Check | How |
+|---|---|---|
+| Boot | Loads with no console errors at Low and High quality | Automated |
+| Camera / guided | Next/Previous, flights, skip, arrival at each of the 12 stops | Automated |
+| Collision | Free-mode movement stays inside the lumen; pushing into a wall is stopped; travelling against a valve is blocked | Automated |
+| Hotspots | Labels do not overlap each other or panels; New/Seen states; card opens; question answers | Automated (screenshots reviewed) |
+| Field tasks | All six scene steps complete when the condition is met and not before (valve part-way state rejected) | Automated |
+| Checkpoint challenges / exam | Questions render and mark | Automated (v1 test re-run) |
+| Journal | All tabs open; sentence starters insert text; syllable toggle; report downloads as HTML | Automated |
+| Anatomical view | Opens with V and button; marker location text for several stops; cutaway/labels/whole-circulation toggles; return resumes the immersive view | Automated (screenshots reviewed) |
+| Expedition modes | Express route order, hotspot filter, Settings switch to Full, certificate checklist | Automated |
+| Reduced motion | Guided travel uses fades instead of flights | Automated |
+| Fullscreen | Toggle on and off | Automated (headless) |
+| Quality settings | `?quality=low/high` honoured; changing quality in Settings after reload | Partly automated – reload path manual |
+| Real GPUs / frame rate | Smooth on school laptops and Chromebooks | **Manual** |
+| Pointer lock, touch, screen readers, text-to-speech voices | | **Manual** |
+| Print to PDF | Report and certificate print layout | **Manual** |
+
 ## 6. Scientific accuracy notes
 
+- **Many veins (for example in the legs) have valves**; the valve demonstration is in a leg vein, not the vena cava. Capillary walls are a single layer of thin endothelial cells. The pacemaker is in the right atrium wall. The left ventricle's thicker wall produces higher pressure to overcome the greater resistance of the systemic circulation.
 - **Arteries carry blood away from the heart and veins carry blood towards it**, whatever its oxygen content. This is stated explicitly at the pulmonary artery and pulmonary vein, and it is the target of several misconception prompts.
 - Blood is never shown as blue. Deoxygenated blood is dark red and oxygenated blood is bright red. Blue is used only as a labelled schematic code.
 - The **double circulation**, the order of chambers and valves, the thicker left ventricle wall (higher pressure for the systemic circuit), the semilunar and venous valves preventing backflow, the pacemaker cells in the right atrium, and the coronary arteries branching from the aorta to supply the heart muscle all follow the AQA 8461 specification.
@@ -156,7 +191,7 @@ aortic root.
 - Terms beyond GCSE (for example *chordae tendineae*, *papillary muscle*, *endothelium*) are tagged **Beyond GCSE** so students know they are enrichment, not required learning.
 - Particles and colours are illustrative. On-screen notes say that molecules are invisible in reality and that cell sizes are exaggerated.
 
-## 7. Suggested improvements for version 2
+## 7. Suggested further improvements
 
 - **Teacher dashboard:** a class code and export or import of journal JSON, so teachers can collect work without a server; LTI or Google Classroom hand-in.
 - **Data:** an optional clinical-style blood-pressure and velocity graph that updates live along the route (aorta → arteries → capillaries → veins).

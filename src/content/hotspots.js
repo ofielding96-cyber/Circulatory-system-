@@ -10,11 +10,11 @@ const short = (prompt, points, ao = 'AO1') => ({ type: 'short', prompt, points, 
 const o = (t, ok, fb) => ({ t, ok: !!ok, fb });
 
 export const HOTSPOTS = [
-  // ---------------- Checkpoint 1: vena cava ----------------
-  { id: 'h_vein_valve', stop: 'vc', tube: 'main', cp: 2.85, ang: 15, rad: 0.25,
+  // ---------------- Checkpoint 1: leg vein + vena cava ----------------
+  { id: 'h_vein_valve', stop: 'vein', tube: 'main', cp: 1.85, ang: 15, rad: 0.3,
     title: 'Valve in a vein',
-    text: 'Pocket-shaped flaps project into the vein. When blood starts to slip backwards, the pockets fill and the flaps press together, closing the vein.',
-    sf: 'Blood in veins is at low pressure, so valves are needed to stop it flowing backwards and keep it moving towards the heart.',
+    text: 'Many veins – especially in the arms and legs – contain valves. Each valve has two pocket-shaped flaps. When blood starts to slip backwards, the pockets fill and the flaps press together, closing the vein. Watch the next valve too: veins have a series of them.',
+    sf: 'Blood in veins is at low pressure, so valves are needed to prevent backflow and keep blood moving towards the heart.',
     vocab: ['valve', 'vein', 'backflow'],
     misconception: 'Valves do not pump blood. Muscles (the heart, or skeletal muscles squeezing veins) move blood; valves only stop it going the wrong way.',
     q: mcq('Why do veins need valves but most arteries do not?', [
@@ -23,7 +23,7 @@ export const HOTSPOTS = [
       o('Valves pump blood up the leg', false, 'Valves do not pump. They only prevent backflow.'),
       o('Veins have thicker walls than arteries', false, 'Veins have thinner walls than arteries. Think about blood pressure.')
     ]) },
-  { id: 'h_vein_wall', stop: 'vc', tube: 'main', cp: 1.8, ang: 300, rad: 0.8,
+  { id: 'h_vein_wall', stop: 'vein', tube: 'main', cp: 1.45, ang: 300, rad: 0.8,
     title: 'Vein wall and wide lumen',
     text: 'Compare this with an artery later: the wall here is relatively thin, with little muscle or elastic tissue, and the space inside (lumen) is wide.',
     sf: 'Blood returns at low pressure, so a thick wall is not needed. A wide lumen lets blood flow back easily with little resistance.',
@@ -35,7 +35,20 @@ export const HOTSPOTS = [
       o('A vessel with a pulse', false, 'Arteries have a pulse, because of the pressure surges from the heart.'),
       o('A vessel that carries blood away from the heart', false, 'That describes an artery.')
     ]) },
-  { id: 'h_rbc', stop: 'vc', tube: 'main', cp: 2.35, ang: 230, rad: 0.5,
+  { id: 'h_muscle_pump', stop: 'vein', tube: 'main', cp: 2.55, ang: 120, rad: 0.55,
+    title: 'Squeezed by muscles',
+    ext: true,
+    text: 'Leg veins run between skeletal muscles. Every few seconds the muscles contract and squeeze the vein: blood is pushed towards the heart and the valves ahead open. As the muscles relax, blood begins to fall back, so the valves close.',
+    sf: 'Valves make sure that squeezing can only move blood one way – towards the heart. This helps blood return from the legs, against gravity, even though its pressure is low.',
+    vocab: ['valve', 'vein', 'backflow'],
+    misconception: 'The valves themselves do not push blood. They only stop it flowing backwards.',
+    q: mcq('Watch the valve. When is it closed?', [
+      o('When blood starts to flow backwards, away from the heart', true, 'Correct. Backflow fills the pockets and pushes the flaps together.'),
+      o('When blood is pushed towards the heart', false, 'Blood moving towards the heart pushes the flaps open, against the wall.'),
+      o('All the time – blood passes through tiny holes in it', false, 'Look again: the flaps open wide to let blood through.'),
+      o('Only when the heart contracts', false, 'These valves respond to blood movement in the vein, not directly to the heartbeat.')
+    ], 'AO2') },
+  { id: 'h_rbc', stop: 'vc', tube: 'main', cp: 5.3, ang: 230, rad: 0.5,
     title: 'Red blood cell (specimen)',
     text: 'A biconcave disc – thin in the centre, thicker at the rim. It contains the red pigment haemoglobin and has no nucleus. (This specimen is enlarged; real red blood cells are about 7–8 µm across.)',
     sf: 'The biconcave shape gives a large surface area for oxygen to diffuse in and out. No nucleus means more room for haemoglobin to carry oxygen.',
@@ -47,22 +60,22 @@ export const HOTSPOTS = [
       'Contains haemoglobin, which binds to oxygen',
       'Small and flexible so it can squeeze through capillaries'
     ]) },
-  { id: 'h_plasma', stop: 'vc', tube: 'main', cp: 2.55, ang: 120, rad: 0.45,
+  { id: 'h_plasma', stop: 'vc', tube: 'main', cp: 5.6, ang: 120, rad: 0.45,
     title: 'Plasma',
     text: 'The pale yellow liquid part of blood (about 55% of blood volume). The cells you see are suspended in it. Here it looks red because it is packed with red blood cells.',
     sf: 'Plasma transports dissolved substances: carbon dioxide from organs to the lungs, soluble products of digestion (such as glucose) from the small intestine, urea from the liver to the kidneys, hormones and proteins.',
     vocab: ['plasma', 'urea', 'hormone'],
-    misconception: 'Most carbon dioxide is carried dissolved in plasma, not by haemoglobin – haemoglobin mainly carries oxygen.',
+    misconception: 'Most carbon dioxide is carried in the plasma, not by haemoglobin – haemoglobin mainly carries oxygen. (Exactly how CO₂ is carried in plasma is beyond GCSE.)',
     q: mcq('Blood is described as a tissue. Why?', [
       o('It is made of different cells and fluid working together to perform a function', true, 'Good. A tissue is a group of cells with a similar structure and function – blood is an unusual, liquid tissue.'),
       o('It is found inside organs', false, 'Being inside organs does not make something a tissue.'),
       o('It is only made of red blood cells', false, 'Blood also contains plasma, white blood cells and platelets.'),
       o('It contains oxygen', false, 'Containing oxygen does not define a tissue.')
     ]) },
-  { id: 'h_vena_cava', stop: 'vc', tube: 'main', cp: 4.4, ang: 0, rad: 0.4,
+  { id: 'h_vena_cava', stop: 'vc', tube: 'main', cp: 4.9, ang: 0, rad: 0.4,
     title: 'Vena cava',
-    text: 'The largest vein in the body. It collects deoxygenated blood from the body and empties it into the right atrium.',
-    sf: 'Its wide lumen carries a large volume of blood back to the heart at low pressure.',
+    text: 'The largest vein in the body. It collects deoxygenated blood from the body and empties it into the right atrium. (There are two: one from the lower body, which you are in now, and one from the head and arms.) Unlike the leg vein you have just left, it does not have pocket valves along its length.',
+    sf: 'It is a vein because it carries blood towards the heart. Its wide lumen carries a large volume of blood back to the heart at low pressure, with little resistance.',
     vocab: ['vena cava', 'deoxygenated', 'right atrium'],
     q: mcq('Which chamber does the vena cava empty into?', [
       o('Right atrium', true, 'Correct – deoxygenated blood from the body enters the right atrium.'),
@@ -184,7 +197,7 @@ export const HOTSPOTS = [
   // ---------------- Checkpoint 5: lungs ----------------
   { id: 'h_alveolus', stop: 'lung', anchor: 'alveolus', cp: 21.4, los: false,
     title: 'Alveolus (air sac)',
-    text: 'Each translucent sac is an alveolus – millions of them make up the lungs. Its wall is one cell thick and covered in capillaries. (Shown enlarged and simplified.)',
+    text: 'Each rounded air sac is an alveolus. They grow in clusters at the end of the smallest airways – millions of them make up the lungs. Its wall is one cell thick and covered in capillaries like the one you are in. (Shown enlarged and simplified.)',
     sf: 'Alveoli are adapted for gas exchange: a very large surface area, thin walls for a short diffusion distance, a moist lining, and a rich blood supply that keeps the concentration gradient steep.',
     vocab: ['alveolus', 'surface area', 'diffusion', 'gas exchange'],
     q: short('Describe three ways the alveoli are adapted for efficient gas exchange. (3 marks)', [
@@ -195,7 +208,7 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_lung_cap', stop: 'lung', tube: 'main', cp: 21.6, ang: 0, rad: 0.35,
     title: 'Pulmonary capillary',
-    text: 'You are now inside a capillary. Its wall is just one cell thick and the lumen is so narrow that red blood cells pass in single file.',
+    text: 'You are now inside a capillary. Its wall is a single layer of flattened endothelial cells – just one cell thick – and the lumen is so narrow that red blood cells pass in single file.',
     sf: 'One-cell-thick walls give a short diffusion distance. Red cells pressed against the wall are very close to the air in the alveoli. Blood flows slowly here, allowing more time for exchange.',
     vocab: ['capillary', 'diffusion'],
     misconception: 'Gas exchange does not happen through artery or vein walls – they are too thick. It happens across capillary walls.',
@@ -207,7 +220,7 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_gas_exchange', stop: 'lung', tube: 'main', cp: 22.2, ang: 180, rad: 0.35,
     title: 'Diffusion of oxygen and carbon dioxide',
-    text: 'Blue-white dots: oxygen moving from alveolus air into the blood. Amber dots: carbon dioxide moving from blood into the alveolus. These dots are ILLUSTRATIVE – real molecules are far too small to see.',
+    text: 'Pale cyan dots: oxygen moving from the air in the alveolus into the blood. Amber dots: carbon dioxide moving from the blood into the alveolus, to be breathed out. These dots are ILLUSTRATIVE – real molecules are far too small to see.',
     sf: 'Each gas diffuses from a higher to a lower concentration. Breathing (ventilation) and blood flow keep the concentration gradients steep.',
     vocab: ['diffusion', 'concentration gradient', 'gas exchange'],
     misconception: 'Oxygen is not pumped or actively transported into the blood. Diffusion is passive – no energy from respiration is needed.',
@@ -236,7 +249,7 @@ export const HOTSPOTS = [
     text: 'Carries oxygenated blood from the lungs back to the left atrium. It is a vein because it carries blood TOWARDS the heart.',
     sf: 'Like other veins it has a relatively thin wall and wide lumen; the blood is at low pressure after passing through the lung capillaries.',
     vocab: ['pulmonary vein', 'vein', 'oxygenated'],
-    misconception: 'The pulmonary vein is the only vein in the adult body that carries oxygenated blood – proof that veins are defined by direction, not oxygen.',
+    misconception: 'The pulmonary veins carry oxygenated blood – proof that veins are defined by the direction of blood flow (towards the heart), not by how much oxygen the blood carries.',
     q: mcq('A student says: "Veins carry deoxygenated blood." Which vessel shows this is wrong?', [
       o('Pulmonary vein', true, 'Correct – it carries oxygenated blood to the heart.'),
       o('Vena cava', false, 'The vena cava does carry deoxygenated blood.'),
@@ -283,7 +296,7 @@ export const HOTSPOTS = [
   { id: 'h_lv', stop: 'lv', tube: 'main', cp: 34.6, ang: 90, rad: 0.8,
     title: 'Left ventricle',
     text: 'The most muscular chamber. It pumps oxygenated blood into the aorta and around the whole body.',
-    sf: 'It has the thickest wall to contract with enough force to produce high pressure, pushing blood all around the body.',
+    sf: 'It has the thickest muscular wall. Its contractions produce a higher pressure than the right ventricle, which is needed to overcome the resistance of the systemic circulation and push blood all around the body.',
     vocab: ['ventricle', 'aorta'],
     q: mcq('Which chamber of the heart has the thickest muscular wall?', [
       o('Left ventricle', true, 'Correct.'),
@@ -364,7 +377,7 @@ export const HOTSPOTS = [
       o('Heart muscle does not need oxygen', false, 'Heart muscle respires aerobically all the time.'),
       o('The valves block it', false, 'Valves are not the reason.')
     ], 'AO3') },
-  { id: 'h_wbc', stop: 'aorta', tube: 'main', cp: 38.6, ang: 250, rad: 0.55,
+  { id: 'h_wbc', stop: 'aorta', tube: 'main', cp: 39.0, ang: 250, rad: 0.55,
     title: 'White blood cell (specimen)',
     text: 'Larger than a red blood cell, with a nucleus. White blood cells are part of the immune system. (Enlarged specimen.)',
     sf: 'Some engulf pathogens (phagocytosis); others produce antibodies or antitoxins. Having a nucleus lets them make the proteins they need.',
@@ -450,7 +463,7 @@ export const HOTSPOTS = [
   { id: 'h_sys_cap', stop: 'syscap', tube: 'main', cp: 46.5, ang: 0, rad: 0.35,
     title: 'Capillary in a muscle',
     text: 'Arteries branch into narrower arterioles, then into capillaries that pass close to every cell. Then capillaries join up to form veins.',
-    sf: 'Capillaries have walls one cell thick and a very narrow lumen, giving a short diffusion distance between blood and cells. Huge numbers give a large surface area.',
+    sf: 'Capillary walls consist of a single layer of endothelial cells (one cell thick), giving a short diffusion distance between blood and body cells. A narrow lumen squeezes red blood cells close to the wall. Huge numbers give a large surface area.',
     vocab: ['capillary', 'diffusion', 'surface area'],
     q: mcq('Why do capillaries not need thick walls?', [
       o('Blood pressure is lower in capillaries, and thin walls allow diffusion', true, 'Correct.'),
@@ -471,7 +484,7 @@ export const HOTSPOTS = [
     ], 'AO2') },
   { id: 'h_diffusion_tissue', stop: 'syscap', tube: 'main', cp: 47.3, ang: 180, rad: 0.35,
     title: 'Exchange with body cells',
-    text: 'Here the direction is reversed compared with the lungs: oxygen (blue-white) leaves the blood for the cells, and carbon dioxide (amber) enters the blood. Glucose also diffuses out. Dots are illustrative.',
+    text: 'Here the direction is reversed compared with the lungs: oxygen (pale cyan dots) and glucose (green dots) leave the blood for the body cells, and carbon dioxide (amber dots) enters the blood. Dots are illustrative – molecules are far too small to see.',
     sf: 'Red blood cells turn darker red as oxyhaemoglobin releases oxygen where its concentration is low.',
     vocab: ['diffusion', 'oxyhaemoglobin', 'deoxygenated'],
     q: mcq('Which substance diffuses from body cells INTO the blood in capillaries?', [

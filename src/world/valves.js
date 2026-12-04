@@ -14,7 +14,7 @@ export class Valves {
     this.cl = cl;
     this.group = new THREE.Group();
     this.items = [];
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0xf0c4c0, roughness: 0.55, side: THREE.DoubleSide, transparent: true, opacity: 0.93, emissive: 0x3a0a0a });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xe8c0b8, roughness: 0.7, side: THREE.DoubleSide, emissive: 0x200606 });
     const ringMat = new THREE.MeshStandardMaterial({ color: 0xe8d2c8, roughness: 0.7 });
     const chordMat = new THREE.LineBasicMaterial({ color: 0xf3ddd2, transparent: true, opacity: 0.85 });
     const I = quality === 'low' ? 8 : 14, K = quality === 'low' ? 5 : 9;
@@ -39,8 +39,11 @@ export class Valves {
             const f = i / I, th = a0 + (a1 - a0) * f;
             dirAt(th, _d);
             const pocket = Math.sin(Math.PI * f);
-            const sag = -R * (info.kind === 'sl' ? 0.26 : 0.16) * Math.sin(Math.PI * u) * (0.4 + 0.6 * pocket);
-            const cp = C.clone().addScaledVector(_d, R * (1 - u)).addScaledVector(T, sag);
+            const sag = -R * (info.kind === 'sl' ? 0.26 : info.kind === 'venous' ? 0.12 : 0.16) * Math.sin(Math.PI * u) * (0.4 + 0.6 * pocket);
+            // venous cusps meet downstream of their roots (pointing towards the heart),
+            // leaving pocket-shaped sinuses that fill when blood starts to fall back
+            const lean = info.kind === 'venous' ? R * 0.55 * u : 0;
+            const cp = C.clone().addScaledVector(_d, R * (1 - u)).addScaledVector(T, sag + lean);
             const op = C.clone().addScaledVector(_d, R * (0.96 - 0.12 * u - 0.06 * pocket * u)).addScaledVector(T, L * u);
             closed.push(cp.x, cp.y, cp.z); open.push(op.x, op.y, op.z);
           }
@@ -93,7 +96,7 @@ export class Valves {
           this.group.add(cone);
         }
       }
-      this.items.push({ id: c.valve, info, s, cpIndex: idx, mesh, C, T, N, B, R, L, freePts, chords, open: 0 });
+      this.items.push({ id: c.valve, info, s, cpIndex: idx, mesh, C, T, N, B, R, L, freePts, chords, open: 0, phase: this.items.filter(v => v.info.kind === 'venous').length * 0.9 });
     });
   }
 
@@ -102,7 +105,14 @@ export class Valves {
       let open;
       if (v.info.kind === 'av') open = heart.av;
       else if (v.info.kind === 'sl') open = heart.sl;
-      else open = 0.55 + 0.45 * Math.sin(time * 1.4); // venous: opens as blood is squeezed towards the heart
+      else {
+        // venous: surrounding skeletal muscles squeeze the vein every few seconds.
+        // While squeezed, blood is pushed towards the heart and the valve opens;
+        // as the muscle relaxes, blood starts to fall back, the pockets fill and it closes.
+        const pump = 0.5 + 0.5 * Math.sin(time * Math.PI * 2 / 3.6 - v.phase);
+        const x = Math.max(0, Math.min(1, (pump - 0.3) / 0.4));
+        open = x * x * (3 - 2 * x);
+      }
       v.open = open;
       v.mesh.morphTargetInfluences[0] = open;
       if (v.chords) {

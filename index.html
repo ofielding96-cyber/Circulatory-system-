@@ -34,6 +34,7 @@
         <button class="tool" id="btn-panel" aria-expanded="true" aria-controls="panel-left" title="Show or hide the checkpoint panel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4v16" stroke="currentColor" stroke-width="2"/></svg><span class="t">Checkpoint</span></button>
         <button class="tool" id="btn-journal" title="Field journal (J)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3V3zm3 15h9M9 7h6M9 10h6" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="t">Journal</span></button>
         <button class="tool" id="btn-invest" title="Investigations"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2.5"/></svg><span class="t">Investigate</span></button>
+        <button class="tool" id="btn-anat" title="Anatomical view: where am I? (V)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="11" r="1.8" fill="currentColor"/></svg><span class="t">Anatomy</span></button>
         <button class="tool" id="btn-badges" title="Badges"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="t">Badges</span></button>
         <button class="tool icon" id="btn-audio" aria-pressed="false" title="Sound on/off"><span aria-hidden="true" id="audio-icon"></span><span class="sr">Sound</span></button>
         <button class="tool icon" id="btn-settings" title="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="6" r="2.3" fill="currentColor"/><circle cx="15" cy="12" r="2.3" fill="currentColor"/><circle cx="7" cy="18" r="2.3" fill="currentColor"/></svg><span class="sr">Settings</span></button>
@@ -53,7 +54,7 @@
 
     <div id="legend" hidden>
       <strong>Illustrative particles</strong>
-      <span><i class="dot o2"></i> oxygen</span><span><i class="dot co2"></i> carbon dioxide</span>
+      <span><i class="dot o2"></i> oxygen</span><span><i class="dot co2"></i> carbon dioxide</span><span id="legend-glucose" hidden><i class="dot glu"></i> glucose</span>
       <em>Real molecules are far too small to see – dots show direction of diffusion only.</em>
     </div>
     <div id="scale-note">Not to scale: blood cells are shown hugely enlarged relative to vessels and chambers.</div>

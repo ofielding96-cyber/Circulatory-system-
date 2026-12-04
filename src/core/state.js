@@ -1,5 +1,6 @@
 // Progress + settings, saved locally in the browser (localStorage). No accounts, no server.
-const KEY = 'bloodstreamExpedition.progress.v1';
+const KEY = 'bloodstreamExpedition.progress.v2';
+const KEY_V1 = 'bloodstreamExpedition.progress.v1';
 const SKEY = 'bloodstreamExpedition.settings.v1';
 
 const prefersReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -12,8 +13,8 @@ export const DEFAULT_SETTINGS = {
 
 function freshProgress() {
   return {
-    version: 1, name: '', created: new Date().toISOString(),
-    visited: {}, unlocked: { 0: true }, hotspots: {}, answers: {},
+    version: 2, name: '', expedition: 'core', created: new Date().toISOString(),
+    visited: {}, unlocked: { 0: true }, hotspots: {}, answers: {}, fieldTasks: {},
     observations: {}, predictions: {}, investigations: {}, badges: {}, lastStop: 0, introSeen: false
   };
 }
@@ -46,10 +47,26 @@ export class Store extends Emitter {
   constructor() {
     super();
     this.data = load(KEY, freshProgress());
+    this.migrateV1();
     // merge nested defaults for older saves
     const f = freshProgress();
     for (const k of Object.keys(f)) if (this.data[k] == null) this.data[k] = f[k];
     this._t = null;
+  }
+  /**
+   * Version 1 had no separate leg-vein stop, so every saved stop index moves up
+   * by one. Hotspots, answers and journal entries are keyed by id and carry over.
+   */
+  migrateV1() {
+    try {
+      if (localStorage.getItem(KEY)) return;
+      const raw = localStorage.getItem(KEY_V1); if (!raw) return;
+      const old = JSON.parse(raw);
+      const shift = (o) => { const n = {}; Object.entries(o || {}).forEach(([k, v]) => { n[Number(k) + 1] = v; }); return n; };
+      this.data = { ...freshProgress(), ...old, version: 2, visited: shift(old.visited), unlocked: { 0: true, ...shift(old.unlocked) }, lastStop: (old.lastStop || 0) + 1 };
+      if (this.data.visited[1]) { this.data.visited[0] = this.data.visited[1]; }
+      localStorage.setItem(KEY, JSON.stringify(this.data));
+    } catch (e) { /* ignore corrupt old saves */ }
   }
   save() {
     clearTimeout(this._t);

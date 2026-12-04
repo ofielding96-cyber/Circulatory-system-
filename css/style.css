@@ -117,13 +117,24 @@ kbd { background: #1d2b3a; border: 1px solid #3b5166; border-bottom-width: 2px; 
 /* ---------- hotspots ---------- */
 #hotspot-layer { position: absolute; inset: 0; pointer-events: none; z-index: 10; overflow: hidden; }
 .hs { position: absolute; left: 0; top: 0; pointer-events: auto; background: transparent; border: 0; padding: 0; margin: -20px 0 0 -20px; width: 40px; height: 40px; display: grid; place-items: center; }
-.hs-dot { width: 26px; height: 26px; border-radius: 50%; background: rgba(15, 59, 58, 0.85); border: 2px solid #6ff3e0; box-shadow: 0 0 12px rgba(111, 243, 224, 0.7); display: grid; place-items: center; }
+.hs-dot { width: 26px; height: 26px; border-radius: 50%; background: rgba(15, 59, 58, 0.9); border: 2px solid #6ff3e0; box-shadow: 0 0 0 3px rgba(4, 16, 18, 0.55), 0 0 8px rgba(111, 243, 224, 0.45); display: grid; place-items: center; transition: width 0.15s, height 0.15s; }
 .hs-dot::after { content: "+"; font-weight: 800; color: #dffcf8; font-size: 18px; line-height: 1; }
-.hs.found .hs-dot { border-color: #9fd8ff; background: rgba(20, 40, 70, 0.8); box-shadow: 0 0 8px rgba(159, 216, 255, 0.5); }
-.hs.found .hs-dot::after { content: "✓"; font-size: 14px; }
-.hs-label { position: absolute; left: 34px; top: 7px; white-space: nowrap; background: rgba(8, 14, 20, 0.9); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; font-size: 0.85rem; opacity: 0; transform: translateX(-4px); transition: 0.15s; pointer-events: none; }
-.hs:hover .hs-label, .hs:focus .hs-label, .hs.near .hs-label, .hs.targeted .hs-label { opacity: 1; transform: none; }
-.hs.targeted .hs-dot { border-color: var(--warn); box-shadow: 0 0 18px var(--warn); }
+/* completed discoveries: muted blue-grey with a tick, clearly different from new (+) ones */
+.hs.found .hs-dot { border-color: #8fb3cc; background: rgba(28, 40, 54, 0.9); box-shadow: 0 0 0 3px rgba(4, 10, 16, 0.5); }
+.hs.found .hs-dot::after { content: "✓"; font-size: 14px; color: #c8dcea; }
+/* distant hotspots: compact marker without a symbol */
+.hs.far .hs-dot { width: 16px; height: 16px; border-width: 2px; }
+.hs.far .hs-dot::after { font-size: 0; }
+.hs-label { position: absolute; left: 39px; top: 7px; white-space: nowrap; background: rgba(8, 14, 20, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; font-size: 0.85rem; line-height: 1.45; opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+.hs-state::before { content: "New · "; color: #6ff3e0; font-weight: 700; }
+.hs.found .hs-state::before { content: "✓ Seen · "; color: #8fb3cc; font-weight: 600; }
+.hs.found .hs-label { color: #c2d0da; }
+.hs[data-side="l"] .hs-label { left: auto; right: 39px; }
+.hs[data-side="t"] .hs-label { left: 50%; top: auto; bottom: 39px; transform: translateX(-50%); }
+.hs[data-side="b"] .hs-label { left: 50%; top: 39px; transform: translateX(-50%); }
+.hs.labelled .hs-label, .hs:hover .hs-label, .hs:focus-visible .hs-label, .hs.targeted .hs-label { opacity: 1; }
+.hs:hover, .hs:focus-visible { z-index: 2; }
+.hs.targeted .hs-dot { border-color: var(--warn); box-shadow: 0 0 0 3px rgba(4, 16, 18, 0.55), 0 0 12px var(--warn); }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid rgba(255, 255, 255, 0.75); border-radius: 50%; z-index: 12; pointer-events: none; }
 #interact-prompt { position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%); background: rgba(8, 14, 20, 0.9); border: 1px solid var(--warn); border-radius: 8px; padding: 4px 12px; z-index: 12; font-size: 0.9rem; }
 
@@ -131,8 +142,9 @@ kbd { background: #1d2b3a; border: 1px solid #3b5166; border-bottom-width: 2px; 
 #legend { position: absolute; left: 50%; transform: translateX(-50%); top: 66px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; z-index: 14; display: flex; gap: 12px; align-items: center; font-size: 0.85rem; flex-wrap: wrap; max-width: 640px; justify-content: center; }
 #legend em { color: var(--muted); font-size: 0.78rem; }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; }
-.dot.o2 { background: #9fe8ff; box-shadow: 0 0 8px #9fe8ff; }
-.dot.co2 { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
+.dot.o2 { background: #9fe8ff; border: 1px solid #234a55; }
+.dot.co2 { background: #ffb347; border: 1px solid #553a12; }
+.dot.glu { background: #8fe07a; border: 1px solid #24461d; }
 #scale-note { position: absolute; left: 12px; bottom: 14px; font-size: 0.72rem; color: #c9d6e2; background: rgba(8, 12, 18, 0.6); padding: 3px 8px; border-radius: 6px; z-index: 9; max-width: 270px; }
 #toasts { position: absolute; top: 72px; right: 14px; display: flex; flex-direction: column; gap: 8px; z-index: 40; width: min(380px, 80vw); }
 .toast { background: var(--panel-solid); border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); transition: opacity 0.4s, transform 0.4s; }
@@ -328,3 +340,49 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 html.reduce-motion * { transition: none !important; animation: none !important; }
+
+/* ---------- anatomical (external) view ---------- */
+.anat-layout { display: grid; gap: 10px; }
+.anat-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.anat-tools .btn[aria-pressed="true"] { border-color: var(--accent, #6ff3e0); color: var(--accent, #6ff3e0); }
+.anat-tools .btn.primary { margin-left: auto; }
+.viewer.anat-viewer { position: relative; height: min(66vh, 640px); }
+.anat-where { margin: 0; font-weight: 600; }
+.anat-legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+
+/* ---------- field tasks (side panel) ---------- */
+.ft-wrap { margin: 12px 0; }
+.ft-head { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.ft { border: 1px solid var(--line); border-left: 3px solid #6ff3e0; border-radius: 8px; padding: 8px 10px; background: rgba(111, 243, 224, 0.04); margin-bottom: 8px; }
+.ft.done { border-left-color: #8fb8d8; opacity: 0.92; }
+.ft-title { margin: 0 0 4px; }
+.ft p.small { margin: 4px 0; }
+.ft-status { color: #cfe; margin: 6px 0 4px; }
+.ft-bar { height: 5px; background: #1a2735; border-radius: 3px; overflow: hidden; }
+.ft-bar i { display: block; height: 100%; width: 0; background: #6ff3e0; transition: width 0.1s linear; }
+.ft-readings { margin-top: 6px; display: grid; gap: 2px; }
+.ft-slider { display: flex; align-items: center; gap: 6px; }
+.ft-slider input { flex: 1; }
+.ft .question { margin-top: 8px; }
+.reduce-motion .ft-bar i { transition: none; }
+
+/* ---------- journal literacy support ---------- */
+mark.kw { background: rgba(111, 243, 224, 0.14); color: inherit; border-bottom: 1px dotted #6ff3e0; padding: 0 1px; border-radius: 2px; }
+mark.kw:focus { outline: 2px solid #6ff3e0; }
+.src-tag { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; }
+.src-tag.collected { background: #22344a; color: #9fc6ea; }
+.src-tag.own { background: #3a2f18; color: #f2cf86; }
+.own-box { border-left: 3px solid #8a6f33; padding-left: 8px; margin-top: 8px; }
+.collected-box { border-left: 3px solid #3d5f86; padding-left: 8px; }
+.starters { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+.chip-btn { font: inherit; font-size: 0.78rem; background: #1a2735; color: var(--text, #eef3f7); border: 1px solid var(--line); border-radius: 12px; padding: 2px 8px; cursor: pointer; }
+.chip-btn:hover, .chip-btn:focus-visible { border-color: #6ff3e0; }
+.syl { color: #f2cf86; font-size: 0.85em; }
+.ft-lines { margin: 4px 0; padding-left: 18px; }
+
+/* ---------- expedition length ---------- */
+.exp-choice { display: grid; gap: 6px; margin-bottom: 10px; }
+.exp-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.exp-opt:has(input:checked) { border-color: #6ff3e0; background: rgba(111, 243, 224, 0.06); }
+.exp-opt input { margin-top: 4px; accent-color: #6ff3e0; }
+.cp-list button.extra { opacity: 0.7; font-style: italic; }
