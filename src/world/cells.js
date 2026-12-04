@@ -121,6 +121,10 @@ const Y = new THREE.Vector3(0, 1, 0);
  * window around the camera is populated; cells leaving the window are
  * recycled behind the viewer, weighted by vessel cross-section.
  */
+// minimum spacing along a capillary (about one and a half cell diameters)
+const SINGLE_FILE_GAP = 1.5 * 2 * RBC_RADIUS;
+const NARROW_R = 1.1;
+
 export class FlowSystem {
   constructor({ cl, count, geometry, material, kind = 'rbc', windowAhead = 55, windowBehind = 18, cellRadius = RBC_RADIUS, oxyFn = null, wallBias = 0, speedMul = 1, seed = 3, branch = false }) {
     this.cl = cl; this.count = count; this.kind = kind; this.ahead = windowAhead; this.behind = windowBehind;
@@ -138,6 +142,30 @@ export class FlowSystem {
     this.extraSpeed = null; // optional fn(s) -> multiplier (coronary narrowing)
     this.radiusFn = null;   // optional fn(s, r) -> effective radius
     this.seeded = false;
+    // single file: cells in capillaries keep a minimum gap from the cell ahead
+    this.narrow = new Uint8Array(count); this.show = new Float32Array(count).fill(1); this.want = new Uint8Array(count).fill(1);
+    this._order = [];
+  }
+
+  /**
+   * In capillaries red blood cells pass one at a time. Cells there all move at
+   * the same speed along the centre line, so a cell that entered too close to
+   * the one in front stays too close: it is faded out, leaving an evenly
+   * spaced queue with clear gaps.
+   */
+  queueCapillaries(dt) {
+    const ord = this._order; ord.length = 0;
+    for (let i = 0; i < this.active; i++) { if (this.narrow[i]) ord.push(i); else this.want[i] = 1; }
+    // compare wrapped positions (the capillary beds never straddle the loop's start)
+    const ws = (i) => this.cl.wrapS(this.s[i]);
+    ord.sort((a, b) => ws(b) - ws(a)); // front of the queue first
+    let lead = Infinity;
+    for (const i of ord) {
+      const p = ws(i);
+      if (lead - p >= SINGLE_FILE_GAP) { this.want[i] = 1; lead = p; } else this.want[i] = 0;
+    }
+    const k = Math.min(1, dt * 5);
+    for (let i = 0; i < this.active; i++) this.show[i] += (this.want[i] - this.show[i]) * k;
   }
 
   setActive(n) { this.active = Math.min(this.count, n); this.mesh.count = this.active; }
@@ -169,13 +197,15 @@ export class FlowSystem {
   update(dt, camS, heart, camPos = null, hideR = 1.15, zones = null) {
     const hide2 = hideR * hideR;
     if (!this.seeded) this.reseed(camS);
+    if (this.kind === 'rbc') this.queueCapillaries(dt);
     const cl = this.cl, smp = this.smp;
     for (let i = 0; i < this.active; i++) {
       cl.sampleAt(this.s[i], smp);
       let v = smp.speed * this.speedMul;
       if (smp.beat.z > 0.2) v *= 1 + (heart.surge() - 1) * smp.beat.z;
       const rf = this.rad[i];
-      v *= 1 - 0.55 * rf * rf; // slower near the wall
+      // slower near the wall – except in capillaries, where cells move together in single file
+      if (!this.narrow[i]) v *= 1 - 0.55 * rf * rf;
       if (this.extraSpeed) v *= this.extraSpeed(this.s[i]);
       this.s[i] += v * dt;
       if (this.branch) {
@@ -192,7 +222,10 @@ export class FlowSystem {
       let sc = this.scale[i];
       const room = r - this.cellRadius * sc * 1.05;
       if (room < 0) sc *= Math.max(0.35, (r / (this.cellRadius * 1.05)));
-      const radial = Math.max(0, room) * this.rad[i];
+      // on the centre line in capillaries
+      const cen = this.kind === 'rbc' ? Math.max(0, Math.min(1, (1.5 - smp.r) / (1.5 - NARROW_R))) : 0;
+      this.narrow[i] = this.kind === 'rbc' && smp.r < NARROW_R ? 1 : 0;
+      const radial = Math.max(0, room) * this.rad[i] * (1 - cen);
       const a = this.ang[i] + this.s[i] * 0.05;
       _p.copy(smp.pos).addScaledVector(smp.nor, Math.cos(a) * radial).addScaledVector(smp.bin, Math.sin(a) * radial);
       this.rot[i] += this.spin[i] * dt;
@@ -224,6 +257,7 @@ export class FlowSystem {
           if (d2 < b * b) { const f = Math.min(1, Math.max(0, (Math.sqrt(d2) - a) / (b - a))); sc *= f * f * (3 - 2 * f) || 0.0001; }
         }
       }
+      if (this.kind === 'rbc') sc *= this.show[i] < 0.02 ? 0.0001 : this.show[i];
       _s.set(sc, sc * (1 + 0.6 * deform), sc);
       _m.compose(_p, _q, _s);
       this.mesh.setMatrixAt(i, _m);
