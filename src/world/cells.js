@@ -10,15 +10,79 @@ function smoothIco(radius, detail) {
 
 export const RBC_RADIUS = 0.42;
 
-/** Biconcave disc from the Evans–Fung red-cell shape equation. Axis = +Y. */
-export function makeRBCGeometry(radius = RBC_RADIUS, radial = 28, prof = 14) {
-  const pts = [];
-  const half = (rho) => 0.5 * Math.sqrt(Math.max(0, 1 - rho * rho)) * (0.81 + 7.83 * rho * rho - 4.39 * rho ** 4) / 3.91;
-  for (let i = 0; i <= prof; i++) { const rho = Math.sin(i / prof * Math.PI / 2); pts.push(new THREE.Vector2(rho * radius + 1e-4, half(rho) * radius)); }
-  for (let i = prof - 1; i >= 0; i--) { const rho = Math.sin(i / prof * Math.PI / 2); pts.push(new THREE.Vector2(rho * radius + 1e-4, -half(rho) * radius)); }
-  const g = new THREE.LatheGeometry(pts, radial);
+/**
+ * Biconcave disc from the Evans–Fung red-cell shape equation (axis = +Y).
+ *
+ * Built as ONE closed, indexed surface: a single vertex at each pole, rings
+ * that wrap round without a duplicated seam column, and a shared rim ring.
+ * (Version 1 used LatheGeometry, which left a pin-hole at each pole and a seam
+ * of duplicated vertices – seen as dark slits and splits on the cells.)
+ *
+ * Profile parameter u runs 0 (centre) → 1 (rim): rho = sin(uπ/2) and the
+ * sqrt(1 − rho²) term becomes cos(uπ/2), so the outline is smooth through the
+ * rim. Proportions: diameter 7.8 µm, centre ≈ 0.8 µm thick, rim ≈ 2.6 µm.
+ */
+export function makeRBCGeometry(radius = RBC_RADIUS, radial = 32, prof = 12) {
+  const C0 = 0.81, C1 = 7.83, C2 = -4.39, R0 = 3.91;
+  const ringRho = [], ringZ = [];
+  for (let i = 1; i <= prof; i++) {
+    const u = i / prof, rho = Math.sin(u * Math.PI / 2);
+    ringRho.push(rho * radius);
+    ringZ.push(0.5 * Math.cos(u * Math.PI / 2) * (C0 + C1 * rho * rho + C2 * rho ** 4) / R0 * radius);
+  }
+  const zPole = 0.5 * C0 / R0 * radius;
+  const pos = [0, zPole, 0];
+  // top rings 1..prof (prof = rim), then bottom rings prof-1..1
+  const rings = [];
+  for (let i = 0; i < prof; i++) rings.push([ringRho[i], ringZ[i]]);
+  for (let i = prof - 2; i >= 0; i--) rings.push([ringRho[i], -ringZ[i]]);
+  rings.forEach(([r, z]) => { for (let j = 0; j < radial; j++) { const a = j / radial * Math.PI * 2; pos.push(Math.cos(a) * r, z, -Math.sin(a) * r); } });
+  pos.push(0, -zPole, 0);
+  const idx = [], ringStart = (k) => 1 + k * radial, last = pos.length / 3 - 1;
+  for (let j = 0; j < radial; j++) idx.push(0, ringStart(0) + j, ringStart(0) + (j + 1) % radial);
+  for (let k = 0; k < rings.length - 1; k++) for (let j = 0; j < radial; j++) {
+    const a = ringStart(k) + j, b = ringStart(k) + (j + 1) % radial, c = ringStart(k + 1) + j, d = ringStart(k + 1) + (j + 1) % radial;
+    idx.push(a, c, b, b, c, d);
+  }
+  const lr = ringStart(rings.length - 1);
+  for (let j = 0; j < radial; j++) idx.push(last, lr + (j + 1) % radial, lr + j);
+  const g = new THREE.BufferGeometry();
+  g.setIndex(idx);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
+  g.computeBoundingSphere();
   return g;
+}
+
+/**
+ * Soft, slightly translucent-looking material for red blood cells.
+ * Matte (no plastic highlights) with a faint red "light passing through" rim.
+ * Instanced cells can also be deformed: a cell whose instance matrix is
+ * stretched along its axis (y) is drawn instead as a parachute-shaped cell –
+ * the shape red blood cells take when squeezed through capillaries.
+ */
+export function makeRBCMaterial({ instanced = true } = {}) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0, emissive: 0x0d0000 });
+  mat.onBeforeCompile = (shader) => {
+    if (instanced) {
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float sxz = length(instanceMatrix[0].xyz);
+          float ratio = length(instanceMatrix[1].xyz) / max(1e-5, sxz);
+          float deform = clamp((ratio - 1.0) / 0.6, 0.0, 1.0);
+          transformed.y /= ratio;
+          float rr = clamp(dot(transformed.xz, transformed.xz) / ${(RBC_RADIUS * RBC_RADIUS).toFixed(4)}, 0.0, 1.0);
+          transformed.y += deform * ${(RBC_RADIUS * 0.42).toFixed(4)} * (1.0 - rr);
+          transformed.xz *= 1.0 - 0.1 * deform;
+        #endif`);
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float rbcRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+      outgoingLight += diffuseColor.rgb * vec3(0.32, 0.05, 0.05) * rbcRim;
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'rbc' + (instanced ? 'i' : '');
+  return mat;
 }
 
 export function makeWBCGeometry(radius = 0.8) {
@@ -102,7 +166,7 @@ export class FlowSystem {
 
   reseed(camS) { for (let i = 0; i < this.count; i++) this.init(i, camS, true); this.seeded = true; }
 
-  update(dt, camS, heart, camPos = null, hideR = 1.15) {
+  update(dt, camS, heart, camPos = null, hideR = 1.15, zones = null) {
     const hide2 = hideR * hideR;
     if (!this.seeded) this.reseed(camS);
     const cl = this.cl, smp = this.smp;
@@ -123,6 +187,8 @@ export class FlowSystem {
       cl.sampleAt(this.s[i], smp);
       let r = smp.r * (1 - heart.amp * (0.10 * smp.beat.x * heart.A + 0.16 * smp.beat.y * heart.V)) * (1 - smp.rough);
       if (this.radiusFn) r = this.radiusFn(this.s[i], r);
+      // keep cells inside flattened veins and the crescent-shaped right ventricle
+      if (smp.shape) r *= 1 - smp.shape.x - 0.38 * Math.abs(smp.shape.z) - 0.1 * smp.shape.w;
       let sc = this.scale[i];
       const room = r - this.cellRadius * sc * 1.05;
       if (room < 0) sc *= Math.max(0.35, (r / (this.cellRadius * 1.05)));
@@ -131,22 +197,34 @@ export class FlowSystem {
       _p.copy(smp.pos).addScaledVector(smp.nor, Math.cos(a) * radial).addScaledVector(smp.bin, Math.sin(a) * radial);
       this.rot[i] += this.spin[i] * dt;
       _q.setFromAxisAngle(this.axes[i], this.rot[i]);
+      let deform = 0;
       if (this.kind === 'rbc' && smp.r < 1.7) {
-        // in narrow vessels cells line up and pass in single file
+        // in narrow vessels cells line up and pass in single file, and in the
+        // narrowest capillaries they flex into a parachute shape
         _q2.setFromUnitVectors(Y, smp.tan);
         const t = Math.min(1, (1.7 - smp.r) / 0.7);
         _q.slerp(_q2, t);
+        deform = Math.max(0, Math.min(1, (1.05 - smp.r) / 0.3)) * t;
+      }
+      if (zones) {
+        // thin out cells around structures pupils are examining
+        for (let z = 0; z < zones.length; z++) {
+          const Z = zones[z], d = _p.distanceTo(Z.p);
+          if (d < Z.r) { const f = Math.max(0, (d - Z.r * 0.45) / (Z.r * 0.55)); sc *= f * f * (3 - 2 * f); }
+        }
+        if (sc < 0.02) sc = 0.0001;
       }
       if (camPos) {
         const d2 = _p.distanceToSquared(camPos);
         if (d2 < hide2) sc = 0.0001;
-        else if (smp.r < 1.3 && d2 < 20) {
-          // capillaries: cells shrink away as they reach the viewer so they never fill the screen
-          const f = Math.min(1, Math.max(0, (Math.sqrt(d2) - 1.6) / 2.9));
-          sc *= f * f * (3 - 2 * f) || 0.0001;
+        else {
+          // cells shrink away as they reach the viewer, so they never fill the screen
+          // (further out in narrow capillaries, where they come straight at you)
+          const [a, b] = smp.r < 1.3 ? [1.6, 4.5] : [hideR, hideR + 1.9 * this.cellRadius / RBC_RADIUS];
+          if (d2 < b * b) { const f = Math.min(1, Math.max(0, (Math.sqrt(d2) - a) / (b - a))); sc *= f * f * (3 - 2 * f) || 0.0001; }
         }
       }
-      _s.setScalar(sc);
+      _s.set(sc, sc * (1 + 0.6 * deform), sc);
       _m.compose(_p, _q, _s);
       this.mesh.setMatrixAt(i, _m);
       if (this.oxyFn) this.mesh.setColorAt(i, bloodColour(this.oxyFn(this.s[i], smp), _c));

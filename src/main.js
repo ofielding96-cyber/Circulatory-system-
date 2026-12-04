@@ -74,8 +74,10 @@ async function boot() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  // Neutral tone mapping keeps tissue reds true to hue and rolls off highlights
+  // gently (ACES pushed bright reds towards pink-white glare).
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.03, 220);
@@ -114,8 +116,10 @@ async function boot() {
     const now = performance.now(); const dt = Math.min(0.05, (now - last) / 1000); last = now;
     time += dt;
     try {
-      app.frame(dt, time);
-      renderer.render(scene, camera);
+      if (!app.suspended) {
+        app.frame(dt, time);
+        renderer.render(scene, camera);
+      }
     } catch (e) {
       if (!loop.errShown) { loop.errShown = true; console.error(e); }
     }

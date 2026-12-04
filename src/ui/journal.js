@@ -7,6 +7,25 @@ import { renderQuestion } from './quiz.js';
 import { computeProgress, checkpointStatus, BADGES, examSectionDone, invDone, challengeDone, certificateReady } from '../core/progress.js';
 import { printReport, downloadReport, openCertificate } from './report.js';
 import { openInvestigation } from './investigations.js';
+import { SYLLABLES, OBS_HELP } from '../content/journalhelp.js';
+import { FIELD_TASKS } from '../content/fieldtasks.js';
+
+const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const VOCAB_RE = new RegExp('\\b(' + Object.keys(VOCAB).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(s|es)?\\b', 'gi');
+/** text with scientific vocabulary highlighted (definition on hover / focus) */
+export function highlightVocab(text) {
+  return esc(text).replace(VOCAB_RE, (m, term) => { const k = term.toLowerCase(); return `<mark class="kw" tabindex="0" title="${esc(VOCAB[k] || '')}">${m}</mark>`; });
+}
+
+/** what the pupil recorded in the field tasks, in words */
+const FT_TEXT = {
+  ft_valve: r => r.scene && 'I recorded the leg-vein valve both open and closed.',
+  ft_pacemaker: r => r.scene && 'I located the natural pacemaker in the wall of the right atrium.',
+  ft_wall: r => [r.rv && 'Right ventricle wall reading: 3–5 mm.', r.lv && 'Left ventricle wall reading: 10–15 mm.'].filter(Boolean).join(' '),
+  ft_flow: r => r.scene && 'I turned to face the direction of flow in the pulmonary artery: away from the heart, towards the lungs.',
+  ft_coronary: r => [r.healthy && 'I viewed the coronary artery healthy (little or no plaque).', r.narrow && 'I viewed it narrowed by 70% or more.'].filter(Boolean).join(' '),
+  ft_capillary: r => r.scene && 'I watched red blood cells pass in single file through a capillary in muscle.'
+};
 
 export const OBS_PROMPTS = {
   c1: 'Describe the vein wall and lumen. What did the valve do, and why is it needed?',
@@ -113,16 +132,30 @@ export function openJournal(app, startTab = 'observations') {
 
   const RENDER = {
     observations() {
-      const wrap = h('div', { class: 'grid2' });
+      const wrap = h('div', {});
+      wrap.append(h('p', { class: 'small muted' }, 'Each checkpoint has two parts: ', h('span', { class: 'src-tag collected' }, 'Collected information'), ' (facts from the hotspots you discovered) and ',
+        h('span', { class: 'src-tag own' }, 'My own observations'), ' (what you saw and recorded yourself). Highlighted words are key vocabulary – hover or focus for the definition.'));
+      const grid = h('div', { class: 'grid2' }); wrap.append(grid);
       CHECKPOINTS.forEach(cp => {
         const st = checkpointStatus(store.data, cp.id);
         const found = HOTSPOTS.filter(x => cp.stops.includes(x.stop) && store.data.hotspots[x.id]);
-        wrap.append(h('div', { class: 'card' },
+        const help = OBS_HELP[cp.id];
+        const ta = textBox(store, 'observations', cp.id, 3, 'My observations…');
+        const ftLines = FIELD_TASKS.filter(t => t.stops.some(x => cp.stops.includes(x))).map(t => FT_TEXT[t.id]((store.data.fieldTasks || {})[t.id] || {})).filter(Boolean);
+        const card = h('div', { class: 'card obs-card' },
           h('h3', {}, `${cp.n}. ${cp.title} `, h('span', { class: `status-pill ${st.complete ? 'ok' : 'todo'}` }, st.complete ? 'complete' : st.visited ? 'in progress' : 'not visited')),
-          h('p', { class: 'small muted' }, `Discoveries: ${st.found}/${st.total}`),
-          found.length ? h('ul', { class: 'disc-list small' }, found.map(x => h('li', {}, h('strong', {}, x.title + ': '), x.sf))) : h('p', { class: 'small muted' }, 'No discoveries recorded yet.'),
-          h('label', { class: 'small' }, OBS_PROMPTS[cp.id]),
-          textBox(store, 'observations', cp.id, 3, 'My observations…')));
+          h('details', { class: 'more collected-box', open: found.length > 0 && found.length <= 3 },
+            h('summary', {}, h('span', { class: 'src-tag collected' }, 'Collected information'), ` ${found.length}/${st.total} discoveries`),
+            found.length ? h('ul', { class: 'disc-list small' }, found.map(x => h('li', {}, h('strong', {}, x.title + ': '), h('span', { html: highlightVocab(x.sf) })))) : h('p', { class: 'small muted' }, 'No discoveries recorded yet.')),
+          h('div', { class: 'own-box' },
+            h('p', { class: 'small', style: { margin: '6px 0 4px' } }, h('span', { class: 'src-tag own' }, 'My own observations')),
+            ftLines.length ? h('ul', { class: 'small ft-lines' }, ftLines.map(t => h('li', {}, '🔬 ', t))) : null,
+            h('label', { class: 'small' }, OBS_PROMPTS[cp.id]),
+            help ? h('div', { class: 'starters', role: 'group', 'aria-label': 'Sentence starters' }, h('span', { class: 'small muted' }, 'Sentence starters: '),
+              help.starters.map(t => h('button', { class: 'chip-btn', type: 'button', onclick: () => { ta.value = (ta.value ? ta.value.replace(/\s*$/, ' ') : '') + t + ' '; ta.focus(); store.setText('observations', cp.id, ta.value); } }, t))) : null,
+            ta,
+            help ? h('details', { class: 'more' }, h('summary', {}, 'Help me explain (key ideas)'), h('ul', { class: 'small' }, help.ideas.map(t => h('li', { html: highlightVocab(t) })))) : null));
+        grid.append(card);
       });
       return wrap;
     },
@@ -135,16 +168,19 @@ export function openJournal(app, startTab = 'observations') {
     vocab() {
       const unlocked = new Set(HOTSPOTS.filter(x => store.data.hotspots[x.id]).flatMap(x => x.vocab));
       const keys = Object.keys(VOCAB).sort();
-      return h('div', {}, h('p', { class: 'muted' }, `${keys.filter(k => unlocked.has(k)).length} of ${keys.length} terms collected. Discover hotspots to unlock more.`),
+      const syl = !!app.settings.get('syllables');
+      const tog = h('label', { class: 'small row', style: { gap: '6px' } }, h('input', { type: 'checkbox', class: 'switch', checked: syl, onchange: (e) => { app.settings.set('syllables', e.target.checked); show('vocab'); } }), 'Show syllable breakdowns (helps with saying and spelling)');
+      return h('div', {}, h('p', { class: 'muted' }, `${keys.filter(k => unlocked.has(k)).length} of ${keys.length} terms collected. Discover hotspots to unlock more.`), tog,
         h('div', { class: 'vocab-grid' }, keys.map(k => unlocked.has(k)
-          ? h('div', { class: 'vocab-item' }, h('strong', {}, k), h('br'), h('span', { class: 'small' }, VOCAB[k]))
-          : h('div', { class: 'vocab-item locked' }, h('strong', {}, k), h('br'), h('span', { class: 'small' }, 'Not yet discovered')))));
+          ? h('div', { class: 'vocab-item' }, h('strong', {}, k), syl && SYLLABLES[k] ? h('span', { class: 'syl' }, ` (${SYLLABLES[k]})`) : null, h('br'), h('span', { class: 'small' }, VOCAB[k]))
+          : h('div', { class: 'vocab-item locked' }, h('strong', {}, k), syl && SYLLABLES[k] ? h('span', { class: 'syl' }, ` (${SYLLABLES[k]})`) : null, h('br'), h('span', { class: 'small' }, 'Not yet discovered')))));
     },
     tasks() {
       const t = (done, text) => h('li', { class: done ? 'done' : '' }, h('span', { class: 'tick' }, done ? '✓' : ''), text);
       const list = h('ul', { class: 'checklist' });
       STOPS.forEach((s, i) => list.append(t(!!store.data.visited[i], `Visit stop ${i + 1}: ${s.name}`)));
       CHECKPOINTS.forEach(cp => { const st = checkpointStatus(store.data, cp.id); list.append(t(st.found === st.total, `Discover all hotspots at checkpoint ${cp.n} (${st.found}/${st.total})`)); list.append(t(challengeDone(store.data, cp.id), `Complete the checkpoint ${cp.n} challenge`)); });
+      FIELD_TASKS.forEach(ft => list.append(t(!!((store.data.fieldTasks || {})[ft.id]?.scene && store.data.answers[ft.q.id]?.done), `Field task: ${ft.title}`)));
       ['A', 'B', 'C'].forEach(x => list.append(t(invDone(store.data, x), `Complete Investigation ${x}`)));
       EXAM.forEach(s => list.append(t(examSectionDone(store.data, s), `Exam practice ${s.title}`)));
       list.append(t(!!(store.data.observations.summary || '').trim(), 'Write your final expedition summary'));
@@ -203,7 +239,7 @@ export function openJournal(app, startTab = 'observations') {
       const cert = certificateReady(store.data);
       return h('div', {},
         h('div', { class: 'grid2' },
-          h('div', { class: 'card' }, h('h3', {}, `Expedition progress: ${pr.pct}%`),
+          h('div', { class: 'card' }, h('h3', {}, `Expedition progress: ${pr.pct}%`), h('p', { class: 'small muted' }, `${cert.mode.name} expedition (${cert.mode.time}). Change the length in Settings.`),
             h('ul', { class: 'small' },
               h('li', {}, `Stops visited: ${STOPS.filter((_, i) => store.data.visited[i]).length} / ${STOPS.length}`),
               h('li', {}, `Hotspots discovered: ${HOTSPOTS.filter(x => store.data.hotspots[x.id]).length} / ${HOTSPOTS.length}`),
@@ -220,7 +256,7 @@ export function openJournal(app, startTab = 'observations') {
         h('div', { class: 'card', style: { marginTop: '12px' } }, h('h3', {}, 'Final expedition summary'), h('p', {}, SUMMARY_PROMPT),
           textBox(store, 'observations', 'summary', 7, 'Start at the vena cava…'),
           h('details', { class: 'more' }, h('summary', {}, 'Check your summary against a model sequence'),
-            h('p', { class: 'small' }, 'Vena cava → right atrium → (tricuspid valve) → right ventricle → (pulmonary valve) → pulmonary artery → capillaries in the lungs: oxygen diffuses in, carbon dioxide diffuses out → pulmonary vein → left atrium → (bicuspid valve) → left ventricle → (aortic valve) → aorta → arteries → arterioles → capillaries in body tissues: oxygen and glucose diffuse to cells, carbon dioxide diffuses into blood → venules → veins (with valves) → vena cava. A small proportion of blood leaving the aorta enters the coronary arteries to supply the heart muscle.'))));
+            h('p', { class: 'small' }, 'Vena cava → right atrium → (tricuspid valve) → right ventricle → (pulmonary valve) → pulmonary artery → capillaries in the lungs: oxygen diffuses in, carbon dioxide diffuses out → pulmonary vein → left atrium → (bicuspid valve) → left ventricle → (aortic valve) → aorta → arteries → arterioles → capillaries in body tissues: oxygen and glucose diffuse to cells, carbon dioxide diffuses into blood → venules → veins (many veins, such as those in the legs, have valves) → vena cava. A small proportion of blood leaving the aorta enters the coronary arteries to supply the heart muscle.'))));
     }
   };
   const body = h('div', {}, tabBar, panel);

@@ -1,3 +1,6 @@
+import { FieldTasks } from './ui/fieldtasks.js';
+import { EXPEDITIONS, expeditionOf } from './content/expeditions.js';
+import { openAnatomy } from './ui/anatomy.js';
 import * as THREE from 'three';
 import { h, openModal, modalOpen, toast } from './ui/dom.js';
 import { STOPS, CHECKPOINTS, checkpointOf } from './content/stops.js';
@@ -16,8 +19,8 @@ import { computeProgress, evaluateBadges, checkpointStatus, BADGES, challengeDon
 import { storageOK } from './core/state.js';
 
 const REGION_INFO = {
-  vein: { name: 'Vein from the body', circuit: 'Systemic circulation', blood: 'deoxy' },
-  vc: { name: 'Vena cava', circuit: 'Systemic circulation', blood: 'deoxy' },
+  vein: { name: 'Vein in the leg', circuit: 'Systemic circulation (returning)', blood: 'deoxy' },
+  vc: { name: 'Vena cava', circuit: 'Systemic circulation (returning)', blood: 'deoxy' },
   ra: { name: 'Right atrium', circuit: 'Heart – right side', blood: 'deoxy' },
   rv: { name: 'Right ventricle', circuit: 'Heart – right side', blood: 'deoxy' },
   pa: { name: 'Pulmonary artery', circuit: 'Pulmonary circulation', blood: 'deoxy' },
@@ -72,6 +75,8 @@ export class App {
     const start = Math.min(STOPS.length - 1, store.data.lastStop || 0);
     this.nav.teleportToStop(start);
     this.renderNavbar();
+    this.fieldTasks = new FieldTasks(this);
+    this.applyExpedition(false);
     this.renderPanel();
     this.updateProgress();
     if (!storageOK) toast('Your browser is blocking local storage, so progress will not be saved after you close this page. Use “Export report” in the journal to keep your work.', 'warn', 9000);
@@ -84,6 +89,7 @@ export class App {
     store.visit(i); store.data.lastStop = i; store.save();
     if (i + 1 < STOPS.length) store.unlock(i + 1);
     this.currentStop = i;
+    this.updateClearZones();
     this.renderNavbar(); this.renderPanel();
     this.minimap.refresh();
     const st = STOPS[i];
@@ -93,9 +99,14 @@ export class App {
     if (this.nav.mode !== 'free') return;
     const first = !this.store.data.visited[i];
     this.store.visit(i); this.currentStop = i; this.nav.stopIndex = i;
+    this.updateClearZones();
     this.store.data.lastStop = i; this.store.save();
     if (first) toast(`Checkpoint reached: ${STOPS[i].name}. Look for the glowing hotspots.`, 'info');
     this.renderPanel(); this.renderNavbar(); this.minimap.refresh();
+  }
+  updateClearZones() {
+    const st = STOPS[this.currentStop ?? this.nav.stopIndex];
+    this.world.setClearZones(this.hotspots.clearZones([st.id]), this.camera.position);
   }
   onFlight(on, st) { this.flying = on; this.flightTarget = st; this.renderNavbar(); }
   onLockChange(locked) {
@@ -145,6 +156,7 @@ export class App {
     $('btn-journal').addEventListener('click', () => this.openJournal());
     $('btn-invest').addEventListener('click', () => openInvestigationMenu(this));
     $('btn-badges').addEventListener('click', () => this.openBadges());
+    $('btn-anat').addEventListener('click', () => openAnatomy(this));
     $('btn-settings').addEventListener('click', () => this.openSettings());
     $('btn-help').addEventListener('click', () => this.openHelp());
     $('btn-full').addEventListener('click', () => this.toggleFullscreen());
@@ -179,6 +191,7 @@ export class App {
       if (modalOpen()) return;
       if (e.code === 'KeyE' || (e.code === 'Enter' && this.nav.locked)) { if (this.hotspots.target) { e.preventDefault(); this.nav.exitLock(); this.hotspots.openTarget(); } }
       else if (e.code === 'KeyH') this.openHelp();
+      else if (e.code === 'KeyV' && !e.repeat) { this.nav.exitLock(); openAnatomy(this); }
       else if (e.code === 'KeyM') document.getElementById('btn-mm').click();
       else if (e.code === 'KeyG' && !e.repeat) this.setMode(this.nav.mode === 'guided' ? 'free' : 'guided');
       else if (this.nav.mode === 'guided' && e.code === 'KeyN') this.next();
@@ -196,11 +209,36 @@ export class App {
   }
   next() {
     if (this.nav.flight) { this.nav.skipFlight(); return; }
-    const i = this.nav.stopIndex;
-    if (i + 1 < STOPS.length) { this.store.unlock(i + 1); this.nav.goToStop(i + 1, 'auto'); }
-    else { toast('You have completed a full circuit! Continue to the vena cava to go round again.', 'info'); this.store.unlock(0); this.nav.goToStop(0, 'fade'); }
+    const i = this.nav.stopIndex, j = this.nextInMode(i);
+    if (j !== null) { for (let k = i + 1; k <= j; k++) this.store.unlock(k); this.nav.goToStop(j, 'auto'); }
+    else { toast('You have completed a full circuit! Blood from the body capillaries drains into veins and back towards the heart.', 'info'); this.store.unlock(0); this.nav.goToStop(this.modeStops()[0], 'fade'); }
   }
-  prev() { if (this.nav.flight) return; const i = this.nav.stopIndex; if (i > 0) this.nav.goToStop(i - 1, 'fade'); }
+  prev() { if (this.nav.flight) return; const j = this.prevInMode(this.nav.stopIndex); if (j !== null) this.nav.goToStop(j, 'fade'); }
+
+  // ---------- expedition length (Express / Core / Full) ----------
+  /** stop indices included in the chosen expedition */
+  modeStops() { const ex = expeditionOf(this.store.data); return STOPS.map((s, i) => i).filter(i => !ex.stops || ex.stops.includes(STOPS[i].id)); }
+  nextInMode(i) { const m = this.modeStops(); const n = m.find(k => k > i); return n === undefined ? null : n; }
+  prevInMode(i) { const m = this.modeStops().filter(k => k < i); return m.length ? m[m.length - 1] : null; }
+  inMode(i) { return this.modeStops().includes(i); }
+  setExpedition(id) {
+    if (!EXPEDITIONS[id] || this.store.data.expedition === id) return;
+    this.store.data.expedition = id; this.store.save();
+    this.applyExpedition(true);
+  }
+  applyExpedition(announce) {
+    const ex = expeditionOf(this.store.data);
+    // Express shows its key hotspots on the main route; extra (optional) stops keep all of theirs
+    this.hotspots.stopFilter = null;
+    this.hotspots.idFilter = ex.hotspots ? new Set(HOTSPOTS.filter(x => ex.hotspots.includes(x.id) || (ex.stops && !ex.stops.includes(x.stop))).map(x => x.id)) : null;
+    const first = this.modeStops()[0]; this.store.unlock(first);
+    this.fieldTasks.include = new Set(ex.fieldTasks);
+    if (announce) {
+      toast(`${ex.name} expedition (${ex.time}): ${ex.desc}`, 'info', 6500);
+      this.store.change('expedition');
+      this.renderNavbar();
+    }
+  }
 
   renderNavbar() {
     const bar = document.getElementById('navbar'); bar.innerHTML = '';
@@ -211,13 +249,14 @@ export class App {
     bar.append(seg);
     if (mode === 'guided') {
       const i = this.nav.stopIndex, st = STOPS[i];
-      const nextSt = STOPS[(i + 1) % STOPS.length];
+      const ms = this.modeStops(), nj = this.nextInMode(i), nextSt = nj !== null ? STOPS[nj] : null;
+      const pos = ms.indexOf(i);
       bar.append(
-        h('button', { class: 'btn', onclick: () => this.prev(), disabled: i === 0 || this.flying, title: 'Previous stop (P)' }, '◀ Previous'),
+        h('button', { class: 'btn', onclick: () => this.prev(), disabled: this.prevInMode(i) === null || this.flying, title: 'Previous stop (P)' }, '◀ Previous'),
         h('div', { class: 'nav-stop' }, this.flying
           ? [h('strong', {}, `Travelling to ${this.flightTarget?.name || ''}…`), h('span', {}, 'Following the flow of blood')]
-          : [h('strong', {}, `Stop ${i + 1} of ${STOPS.length}: ${st.name}`), h('span', {}, 'Drag or use arrow keys to look around')]),
-        h('button', { class: 'btn primary', onclick: () => this.next(), title: this.flying ? 'Skip the journey' : 'Next stop (N)' }, this.flying ? 'Skip ▶▶' : (i + 1 < STOPS.length ? `Next: ${nextSt.name} ▶` : 'Start new circuit ▶')));
+          : [h('strong', {}, pos >= 0 ? `Stop ${pos + 1} of ${ms.length}: ${st.name}` : `${st.name} (optional extra stop)`), h('span', {}, `${expeditionOf(this.store.data).name} expedition · drag or use arrow keys to look around`)]),
+        h('button', { class: 'btn primary', onclick: () => this.next(), title: this.flying ? 'Skip the journey' : 'Next stop (N)' }, this.flying ? 'Skip ▶▶' : (nextSt ? `Next: ${nextSt.name} ▶` : 'Start new circuit ▶')));
     } else {
       const ctr = h('div', { class: 'free-ctrls' });
       if (this.settings.get('mouseLock')) ctr.append(h('button', { class: 'btn primary', onclick: () => this.nav.requestLock() }, this.nav.locked ? 'Mouse locked (Esc to release)' : 'Lock mouse to look'));
@@ -247,16 +286,21 @@ export class App {
       h('p', { class: 'cp-brief' }, cp.brief),
       h('p', { class: 'cp-focus' }, h('strong', {}, 'Focus: '), cp.focus));
     const ch = CHALLENGES[cp.id] || [];
+    const exp = expeditionOf(d);
+    const cpHs = HOTSPOTS.filter(x => cp.stops.includes(x.stop) && (!exp.hotspots || exp.hotspots.includes(x.id)));
+    const hsFound = cpHs.filter(x => d.hotspots[x.id]).length, hsTotal = cpHs.length;
     const chDone = challengeDone(d, cp.id);
     p.append(h('ul', { class: 'checklist' },
       h('li', { class: stat.visited ? 'done' : '' }, h('span', { class: 'tick' }, stat.visited ? '✓' : ''), `Reach ${cp.stops.length > 1 ? 'both locations' : 'this location'}`),
-      h('li', { class: stat.found === stat.total ? 'done' : '' }, h('span', { class: 'tick' }, stat.found === stat.total ? '✓' : ''), `Discover hotspots (${stat.found}/${stat.total})`),
-      h('li', { class: chDone ? 'done' : '' }, h('span', { class: 'tick' }, chDone ? '✓' : ''), `Checkpoint challenge (${ch.filter(q => d.answers[q.id]?.done).length}/${ch.length})`)));
+      h('li', { class: hsFound === hsTotal ? 'done' : '' }, h('span', { class: 'tick' }, hsFound === hsTotal ? '✓' : ''), `Discover hotspots (${hsFound}/${hsTotal})`),
+      h('li', { class: chDone ? 'done' : '' }, h('span', { class: 'tick' }, chDone ? '✓' : ''), `Checkpoint challenge (${ch.filter(q => d.answers[q.id]?.done).length}/${ch.length})${exp.challenges ? '' : ' – optional in Express'}`)));
     const btns = h('div', { class: 'btn-col' },
       h('button', { class: 'btn primary', onclick: () => this.openChallenge(cp.id) }, chDone ? 'Review checkpoint challenge' : 'Start checkpoint challenge'),
       h('button', { class: 'btn', onclick: () => this.openJournal('observations') }, 'Record an observation'));
     if (cp.investigation) btns.append(h('button', { class: 'btn', onclick: () => openInvestigation(this, cp.investigation) }, `Investigation ${cp.investigation}`));
     p.append(btns);
+    // scene-based field task for this stop
+    const ft = h('div', { class: 'ft-wrap' }); this.fieldTasks?.mount(ft, st.id); if (ft.childNodes.length) p.append(ft);
     // all checkpoints
     const det = h('details', { class: 'more', open: true }, h('summary', {}, 'All stops'));
     const list = h('ul', { class: 'cp-list' });
@@ -264,9 +308,9 @@ export class App {
       const c2 = checkpointOf(s2.id), st2 = checkpointStatus(d, c2.id);
       const unlocked = !!d.unlocked[j], visited = !!d.visited[j];
       list.append(h('li', {}, h('button', {
-        class: `${j === i ? 'current' : ''} ${st2.complete ? 'complete' : visited ? 'visited' : ''}`, disabled: !unlocked,
+        class: `${j === i ? 'current' : ''} ${st2.complete ? 'complete' : visited ? 'visited' : ''} ${this.inMode(j) ? '' : 'extra'}`, disabled: !unlocked,
         onclick: () => this.travelTo(j), 'aria-label': `Stop ${j + 1}: ${s2.name}${unlocked ? '' : ' (locked)'}${st2.complete ? ' – checkpoint complete' : ''}`
-      }, h('span', { class: 'cp-n' }, st2.complete ? '✓' : j + 1), s2.name, h('span', { class: 'cp-meta' }, unlocked ? (visited ? `CP${c2.n}` : 'unlocked') : '🔒'))));
+      }, h('span', { class: 'cp-n' }, st2.complete ? '✓' : j + 1), s2.name, h('span', { class: 'cp-meta' }, !this.inMode(j) ? 'extra' : unlocked ? (visited ? `CP${c2.n}` : 'unlocked') : '🔒'))));
     });
     det.append(list);
     p.append(det);
@@ -375,6 +419,9 @@ export class App {
       r.addEventListener('input', () => { s.set(key, Number(r.value)); out.textContent = fmt(Number(r.value)); });
       return h('div', { class: 'set-row' }, h('label', { for: 'set-' + key }, label, h('small', {}, out)), r);
     };
+    const expSel = h('select', { id: 'set-exp' }, ...Object.values(EXPEDITIONS).map(ex => h('option', { value: ex.id }, `${ex.name} (${ex.time})`)));
+    expSel.value = expeditionOf(this.store.data).id;
+    expSel.addEventListener('change', () => { this.setExpedition(expSel.value); });
     const qual = h('select', { id: 'set-quality' }, ...[['auto', 'Automatic'], ['high', 'High'], ['low', 'Low (older laptops)']].map(([v, t]) => h('option', { value: v }, t)));
     qual.value = s.get('quality');
     qual.addEventListener('change', () => { s.set('quality', qual.value); toast('Graphics quality changes after the page reloads – your progress is saved.', 'info'); reloadBtn.hidden = false; });
@@ -382,6 +429,7 @@ export class App {
     const name = h('input', { type: 'text', id: 'set-name', value: this.store.data.name || '', maxlength: 60, placeholder: 'Your name (for the certificate)', style: { width: '100%', background: '#0b141d', border: '1px solid #33485c', borderRadius: '8px', padding: '6px 8px' } });
     name.addEventListener('input', () => { this.store.data.name = name.value; this.store.save(); });
     const body = h('div', { class: 'settings-grid' },
+      h('div', { class: 'set-row' }, h('label', { for: 'set-exp' }, 'Expedition length', h('small', {}, 'Express 15–20 min · Core 35–45 min · Full extended. Your progress is kept when you switch.')), expSel),
       h('div', { class: 'set-row' }, h('label', { for: 'set-quality' }, 'Graphics quality', h('small', {}, `Currently running: ${this.world.qualityName}. Low reduces cells, detail and resolution.`)), h('div', {}, qual, reloadBtn)),
       toggle('reducedMotion', 'Reduced motion', 'Fades instead of flights, gentler heartbeat movement.'),
       toggle('mouseLock', 'Use mouse lock in free exploration', 'Turn off to look around by dragging instead.'),
@@ -404,16 +452,28 @@ export class App {
   openIntro() {
     const name = h('input', { type: 'text', value: this.store.data.name || '', maxlength: 60, 'aria-label': 'Your name (optional)', placeholder: 'Your name (optional, for your certificate)', style: { width: '100%', background: '#0b141d', border: '1px solid #33485c', borderRadius: '8px', padding: '8px 10px' } });
     let m;
-    const go = (mode) => { this.store.data.name = name.value; this.store.data.introSeen = true; this.store.save(); m.close(); this.setMode(mode); if (mode === 'guided') toast('Press “Next” to follow the blood. Select glowing + markers to investigate.', 'info', 6000); };
+    const exSel = h('div', { class: 'exp-choice', role: 'radiogroup', 'aria-label': 'Expedition length' },
+      Object.values(EXPEDITIONS).map(ex => h('label', { class: 'exp-opt' },
+        h('input', { type: 'radio', name: 'exp', value: ex.id, checked: expeditionOf(this.store.data).id === ex.id }),
+        h('span', {}, h('strong', {}, `${ex.name} `), h('span', { class: 'muted small' }, ex.time), h('br'), h('span', { class: 'small' }, ex.desc)))));
+    const go = (mode) => {
+      this.store.data.name = name.value; this.store.data.introSeen = true;
+      const pick = exSel.querySelector('input:checked')?.value || 'core';
+      this.store.data.expedition = pick; this.store.save(); this.applyExpedition(false);
+      m.close(); this.setMode(mode);
+      if (!this.inMode(this.nav.stopIndex)) { const f = this.modeStops()[0]; this.nav.goToStop(f, 'fade'); }
+      this.renderPanel(); this.renderNavbar(); this.updateProgress(); if (mode === 'guided') toast('Press “Next” to follow the blood. Select glowing + markers to investigate.', 'info', 6000); };
     const body = h('div', {},
       h('div', { class: 'intro-hero' },
         h('p', { style: { margin: 0, fontSize: '1.1rem' } }, h('strong', {}, 'Mission briefing. '), 'You have been miniaturised to smaller than a red blood cell and injected into a vein in the leg.'),
         h('p', {}, 'Your task: travel all the way round the double circulatory system, investigate how each structure is adapted to its function, and find out how coronary heart disease affects the heart.')),
       h('ul', {},
-        h('li', {}, '11 environments grouped into 9 checkpoints, from the vena cava to the capillaries of a working muscle.'),
-        h('li', {}, 'Discover glowing hotspots, record observations in your field journal and complete three investigations.'),
+        h('li', {}, '12 environments grouped into 9 checkpoints, from a vein in the leg, through the heart and lungs, to the capillaries of a working muscle.'),
+        h('li', {}, 'Discover glowing hotspots, complete field tasks in the 3D scene and record observations in your field journal. The Full expedition adds three investigations.'),
+        h('li', {}, 'Press V (or the Anatomy button) at any time to see where you are on an external model of the heart and circulation.'),
         h('li', {}, 'Earn badges for understanding – take your time.')),
       name,
+      h('h3', { style: { margin: '14px 0 6px' } }, 'Choose your expedition'), exSel,
       h('div', { class: 'intro-modes' },
         h('button', { class: 'mode-card', onclick: () => go('guided') }, h('strong', {}, 'Guided field trip →'), 'Travel automatically between stops. Pause, look around and investigate at each one. Recommended first.'),
         h('button', { class: 'mode-card', onclick: () => go('free') }, h('strong', {}, 'Free exploration →'), 'Fly yourself with the keyboard and mouse. Valves only let you travel in the direction of blood flow!')),
@@ -426,6 +486,7 @@ export class App {
     this.nav.update(dt);
     this.world.update(dt, time, this.camera.position, this.nav.track, this.settings.data);
     const target = this.hotspots.update(time, this.nav.track);
+    this.fieldTasks?.update(dt);
     const prompt = document.getElementById('interact-prompt');
     if (this.nav.locked && target) { prompt.hidden = false; prompt.textContent = `Press E to examine: ${target.def.title}`; }
     else if (!prompt.hidden) prompt.hidden = true;
@@ -439,6 +500,7 @@ export class App {
       const b = document.getElementById('loc-blood');
       b.textContent = BLOOD_LABEL[info.blood]; b.className = 'chip blood ' + (info.blood === 'oxy' || info.blood === 'unloading' ? 'oxy' : 'deoxy');
       document.getElementById('legend').hidden = !(['lung', 'syscap', 'myo'].includes(reg) && this.settings.get('showMolecules'));
+      document.getElementById('legend-glucose').hidden = !['syscap', 'myo'].includes(reg);
     }
     this.audio.update(reg, heart);
     // performance watchdog

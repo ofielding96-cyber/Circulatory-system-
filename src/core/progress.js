@@ -1,6 +1,8 @@
 import { STOPS, CHECKPOINTS } from '../content/stops.js';
 import { HOTSPOTS } from '../content/hotspots.js';
 import { CHALLENGES, EXAM } from '../content/questions.js';
+import { FIELD_TASKS } from '../content/fieldtasks.js';
+import { expeditionOf } from '../content/expeditions.js';
 
 const done = (d, qid) => !!(d.answers[qid] && d.answers[qid].done);
 export const stopIdx = (id) => STOPS.findIndex(s => s.id === id);
@@ -15,17 +17,41 @@ export function checkpointStatus(d, cpId) {
   const ch = challengeDone(d, cpId);
   return { visited, found, total: hs.length, challenge: ch, complete: visited && found === hs.length && ch };
 }
+export function fieldTaskComplete(d, t) { return !!(d.fieldTasks && d.fieldTasks[t.id] && d.fieldTasks[t.id].scene && done(d, t.q.id)); }
 export function invDone(d, id) { return !!(d.investigations[id] && d.investigations[id].done); }
 export function examSectionDone(d, sec) { return sec.questions.every(q => done(d, q.id)); }
 
+/** what the chosen expedition (Express / Core / Full) includes */
+export function expeditionScope(d) {
+  const ex = expeditionOf(d);
+  return {
+    ex,
+    stops: STOPS.map((s, i) => ({ s, i })).filter(({ s }) => !ex.stops || ex.stops.includes(s.id)),
+    hotspots: HOTSPOTS.filter(x => !ex.hotspots || ex.hotspots.includes(x.id)),
+    fieldTasks: FIELD_TASKS.filter(t => ex.fieldTasks.includes(t.id)),
+    checkpoints: ex.challenges ? CHECKPOINTS : [],
+    investigations: ex.investigations,
+    exam: ex.exam === 'all' ? EXAM : EXAM.filter(s => ex.exam.includes(s.title))
+  };
+}
+
+/** progress through the chosen expedition, as a weighted percentage */
 export function computeProgress(d) {
-  const v = STOPS.filter((_, i) => d.visited[i]).length / STOPS.length;
-  const h = HOTSPOTS.filter(x => d.hotspots[x.id]).length / HOTSPOTS.length;
-  const c = CHECKPOINTS.filter(cp => challengeDone(d, cp.id)).length / CHECKPOINTS.length;
-  const inv = ['A', 'B', 'C'].filter(x => invDone(d, x)).length / 3;
-  const ex = EXAM.filter(s => examSectionDone(d, s)).length / EXAM.length;
-  const pct = Math.round(100 * (0.15 * v + 0.30 * h + 0.25 * c + 0.15 * inv + 0.15 * ex));
-  return { pct, v, h, c, inv, ex };
+  const sc = expeditionScope(d);
+  const frac = (arr, ok) => (arr.length ? arr.filter(ok).length / arr.length : null);
+  const parts = [
+    [0.12, frac(sc.stops, ({ i }) => d.visited[i])],
+    [0.25, frac(sc.hotspots, x => d.hotspots[x.id])],
+    [0.10, frac(sc.fieldTasks, t => fieldTaskComplete(d, t))],
+    [0.23, frac(sc.checkpoints, cp => challengeDone(d, cp.id))],
+    [0.15, frac(sc.investigations, x => invDone(d, x))],
+    [0.15, frac(sc.exam, s => examSectionDone(d, s))]
+  ];
+  const used = parts.filter(p => p[1] !== null);
+  const wsum = used.reduce((a, p) => a + p[0], 0);
+  const pct = Math.round(100 * used.reduce((a, p) => a + p[0] * p[1], 0) / wsum);
+  const [v, h, ft, c, inv, ex] = parts.map(p => p[1]);
+  return { pct, v, h, ft, c, inv, ex, mode: sc.ex.id };
 }
 
 const has = (d, ids) => ids.every(id => d.hotspots[id]);
@@ -56,9 +82,11 @@ export function evaluateBadges(store) {
 }
 
 export function certificateReady(d) {
-  const missing = [];
-  STOPS.forEach((s, i) => { if (!d.visited[i]) missing.push(`Visit: ${s.name}`); });
-  ['A', 'B', 'C'].forEach(x => { if (!invDone(d, x)) missing.push(`Complete Investigation ${x}`); });
-  EXAM.forEach(s => { if (!examSectionDone(d, s)) missing.push(`Exam practice: ${s.title}`); });
-  return { ready: missing.length === 0, missing };
+  const sc = expeditionScope(d), missing = [];
+  sc.stops.forEach(({ s, i }) => { if (!d.visited[i]) missing.push(`Visit: ${s.name}`); });
+  sc.fieldTasks.forEach(t => { if (!fieldTaskComplete(d, t)) missing.push(`Field task: ${t.title}`); });
+  sc.checkpoints.forEach(cp => { if (!challengeDone(d, cp.id)) missing.push(`Checkpoint ${cp.n} challenge`); });
+  sc.investigations.forEach(x => { if (!invDone(d, x)) missing.push(`Complete Investigation ${x}`); });
+  sc.exam.forEach(s => { if (!examSectionDone(d, s)) missing.push(`Exam practice: ${s.title}`); });
+  return { ready: missing.length === 0, missing, mode: sc.ex };
 }

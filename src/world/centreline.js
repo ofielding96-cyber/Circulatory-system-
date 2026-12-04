@@ -29,6 +29,7 @@ export class Centreline {
     this.beat = new Float32Array(M * 3); this.speed = new Float32Array(M);
     this.rough = new Float32Array(M); this.col = new Float32Array(M * 3);
     this.region = new Uint8Array(M); this.s = new Float64Array(M + 1);
+    this.shape = new Float32Array(M * 4); // ell, ribs, sep, pump
 
     // monotone Hermite slopes for radius (no overshoot at valves)
     const rr = cps.map(c => c.r);
@@ -64,7 +65,10 @@ export class Centreline {
       _a.set(colors[i0].r, colors[i0].g, colors[i0].b).lerp(_b.set(colors[i1].r, colors[i1].g, colors[i1].b), sw);
       this.col.set([_a.x, _a.y, _a.z], k * 3);
       this.region[k] = regionIndex(A.region);
-      const contracted = this.r[k] * (1 - 0.10 * this.beat[k * 3] - 0.16 * this.beat[k * 3 + 1] - this.rough[k] - 0.04);
+      const sh = [lerp(A.ell || 0, B.ell || 0), lerp(A.ribs || 0, B.ribs || 0), lerp(A.sep || 0, B.sep || 0), lerp(A.pump || 0, B.pump || 0)];
+      this.shape.set(sh, k * 4);
+      const contracted = this.r[k] * (1 - 0.10 * this.beat[k * 3] - 0.16 * this.beat[k * 3 + 1] - this.rough[k] - 0.04
+        - sh[0] - 0.4 * Math.abs(sh[2]) - 0.12 * sh[3] - 0.03 * sh[1]);
       this.allowed[k] = Math.max(0.04, contracted - margin);
     }
     // tangents + up-projected frames (stable, seam-free on a closed loop)
@@ -96,7 +100,7 @@ export class Centreline {
   }
 
   makeSample() {
-    return { pos: new THREE.Vector3(), tan: new THREE.Vector3(), nor: new THREE.Vector3(), bin: new THREE.Vector3(), r: 0, allowed: 0, beat: new THREE.Vector3(), speed: 0, rough: 0, col: new THREE.Color(), region: 0, regionName: '', k: 0, f: 0, s: 0 };
+    return { pos: new THREE.Vector3(), tan: new THREE.Vector3(), nor: new THREE.Vector3(), bin: new THREE.Vector3(), r: 0, allowed: 0, shape: new THREE.Vector4(), beat: new THREE.Vector3(), speed: 0, rough: 0, col: new THREE.Color(), region: 0, regionName: '', k: 0, f: 0, s: 0 };
   }
 
   wrapS(s) { return this.closed ? ((s % this.length) + this.length) % this.length : Math.max(0, Math.min(this.length, s)); }
@@ -125,6 +129,7 @@ export class Centreline {
     const c = V(this.col, _c); out.col.setRGB(c.x, c.y, c.z);
     out.r = L(this.r, k, k1); out.allowed = L(this.allowed, k, k1);
     out.speed = L(this.speed, k, k1); out.rough = L(this.rough, k, k1);
+    if (out.shape) out.shape.set(L(this.shape, k * 4, k1 * 4), L(this.shape, k * 4 + 1, k1 * 4 + 1), L(this.shape, k * 4 + 2, k1 * 4 + 2), L(this.shape, k * 4 + 3, k1 * 4 + 3));
     out.region = this.region[k]; out.regionName = this.regionNames[out.region];
     out.k = k; out.f = f; out.s = s;
     return out;

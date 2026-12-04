@@ -13,7 +13,7 @@ export const CHALLENGES = {
         { left: 'Platelets', answer: 'Helps blood to clot' },
         { left: 'Plasma', answer: 'Transports dissolved substances such as glucose, urea and carbon dioxide' }
       ] },
-    { id: 'q1_2', type: 'short', ao: 'AO2', marks: 2, prompt: 'Veins have valves and a wide lumen. Explain how each feature helps veins to carry out their function.',
+    { id: 'q1_2', type: 'short', ao: 'AO2', marks: 2, prompt: 'Many veins, such as those in the legs, have valves. Veins also have a wide lumen. Explain how each feature helps veins to carry out their function.',
       points: ['Valves prevent the backflow of blood (because blood in veins is at low pressure)', 'A wide lumen lets blood flow back to the heart easily / with less resistance at low pressure'] }
   ],
   c2: [
@@ -63,7 +63,7 @@ export const CHALLENGES = {
         o('3.96 times', false, '3.96 is the difference (4 − 0.04), not how many times greater.'),
         o('1000 times', false, 'Check the division: 4 ÷ 0.04.')
       ] },
-    { id: 'q5_2', type: 'short', ao: 'AO3', marks: 3, prompt: 'Emphysema is a lung disease that breaks down the walls between alveoli, so there are fewer, larger air sacs. Explain why a person with emphysema becomes breathless during exercise.',
+    { id: 'q5_2', type: 'short', ao: 'AO2', marks: 3, prompt: 'Emphysema is a lung disease that breaks down the walls between alveoli, so there are fewer, larger air sacs. Explain why a person with emphysema becomes breathless during exercise.',
       points: ['The surface area of the alveoli is reduced', 'so less oxygen diffuses into the blood / the rate of diffusion is lower', 'so less oxygen reaches muscle cells for (aerobic) respiration, so the person breathes faster/deeper to compensate'] }
   ],
   c6: [
@@ -75,7 +75,7 @@ export const CHALLENGES = {
         { left: 'Aorta', answer: 'Away from heart; oxygenated' },
         { left: 'Vena cava', answer: 'Towards heart; deoxygenated' }
       ] },
-    { id: 'q6_2', type: 'mcq', ao: 'AO3', marks: 1, prompt: 'A textbook diagram shows the pulmonary vein coloured red and the pulmonary artery coloured blue. What does the blue colour represent?',
+    { id: 'q6_2', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'A textbook diagram shows the pulmonary vein coloured red and the pulmonary artery coloured blue. What does the blue colour represent?',
       options: [
         o('A colour code for deoxygenated blood – real deoxygenated blood is dark red', true, 'Correct – blue is a diagram convention only.'),
         o('Blood that is actually blue because it lacks oxygen', false, 'Blood is never blue. Veins can look bluish through skin because of how light passes through tissue.'),
@@ -84,7 +84,7 @@ export const CHALLENGES = {
       ] }
   ],
   c7: [
-    { id: 'q7_1', type: 'short', ao: 'AO2', marks: 3, prompt: 'Explain why the wall of the left ventricle is thicker than the wall of the right ventricle.',
+    { id: 'q7_1', type: 'short', ao: 'AO1', marks: 3, prompt: 'Explain why the wall of the left ventricle is thicker than the wall of the right ventricle.',
       points: ['The left ventricle has more muscle, so it contracts with more force / produces higher pressure', 'because it pumps blood all around the body (a longer distance)', 'whereas the right ventricle only pumps blood to the lungs, which are close by (lower pressure avoids damaging lung capillaries)'] },
     { id: 'q7_2', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'Maximum pressure in the left ventricle is about 120 mmHg and in the right ventricle about 25 mmHg. How many times higher is the pressure in the left ventricle?',
       options: [
@@ -182,7 +182,7 @@ export const EXAM = [
       options: [o('less oxygen and more carbon dioxide', true, 'Correct – respiring cells take in oxygen and release carbon dioxide.'), o('more oxygen and less carbon dioxide', false, 'Muscle cells remove oxygen from the blood.'), o('the same composition', false, 'Diffusion changes the composition.'), o('no oxygen at all', false, 'Some oxygen remains in blood leaving tissues.')] },
     { id: 'e_a4', type: 'mcq', ao: 'AO1', marks: 1, prompt: 'Where is the group of cells that controls the natural resting heart rate?',
       options: [o('Right atrium', true, 'Correct.'), o('Left atrium', false, 'It is on the right side.'), o('Left ventricle', false, 'It is in an atrium.'), o('Septum', false, 'It is in the right atrium wall.')] },
-    { id: 'e_a5', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'Which explains why the walls of arteries contain elastic fibres?',
+    { id: 'e_a5', type: 'mcq', ao: 'AO1', marks: 1, prompt: 'Which explains why the walls of arteries contain elastic fibres?',
       options: [o('To stretch and recoil, maintaining blood flow between heartbeats', true, 'Correct.'), o('To allow diffusion of oxygen', false, 'Artery walls are too thick for diffusion; capillaries do this.'), o('To prevent backflow', false, 'That is the function of valves.'), o('To pump blood', false, 'The heart pumps blood.')] }
   ] },
   { id: 'secB', title: 'B. Sequencing blood flow', questions: [
@@ -200,13 +200,13 @@ export const EXAM = [
   { id: 'secD', title: 'D. Data interpretation', questions: [
     { id: 'e_d1', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'Use the chart. By how much does mean blood pressure fall between the arteries and the capillaries?', figure: pressureSVG,
       options: [o('65 mmHg', true, 'Correct: 90 − 25 = 65 mmHg.'), o('25 mmHg', false, 'That is the capillary value. Subtract it from the artery value.'), o('115 mmHg', false, 'You added them.'), o('3.6 mmHg', false, 'That is a ratio, and the question asks for a difference.')] },
-    { id: 'e_d2', type: 'short', ao: 'AO3', marks: 2, prompt: 'Use the chart to explain why veins have valves but arteries do not.',
+    { id: 'e_d2', type: 'short', ao: 'AO3', marks: 2, prompt: 'Use the chart to explain why many veins have valves but arteries do not.',
       points: ['Blood pressure in veins is very low (e.g. 8 mmHg, or 3 mmHg in the vena cava) compared with arteries (90 mmHg)', 'so blood could flow backwards in veins; valves prevent backflow (high pressure in arteries keeps blood moving forwards)'] },
-    { id: 'e_d3', type: 'short', ao: 'AO3', marks: 3, prompt: 'Suggest why it is an advantage that blood pressure and flow are low in capillaries.',
+    { id: 'e_d3', type: 'short', ao: 'AO2', marks: 3, prompt: 'Suggest why it is an advantage that blood pressure and flow are low in capillaries.',
       points: ['Capillary walls are only one cell thick / thin', 'so high pressure could damage / burst them', 'slower flow gives more time for diffusion / exchange of substances with cells'] }
   ] },
   { id: 'secE', title: 'E. Structured questions', questions: [
-    { id: 'e_e1', type: 'short', ao: 'AO2', marks: 2, prompt: 'The pulmonary vein carries oxygenated blood. Explain why it is still classed as a vein.',
+    { id: 'e_e1', type: 'short', ao: 'AO1', marks: 2, prompt: 'The pulmonary vein carries oxygenated blood. Explain why it is still classed as a vein.',
       points: ['Veins are defined by the direction of blood flow / veins carry blood towards the heart', 'The pulmonary vein carries blood from the lungs towards the heart (left atrium)'] },
     { id: 'e_e2', type: 'short', ao: 'AO2', marks: 3, prompt: 'A person has a narrowed coronary artery. Explain why they may get chest pain when they exercise but not at rest.',
       points: ['During exercise the heart beats faster / harder, so heart muscle needs more oxygen (for respiration)', 'The narrowed artery cannot supply enough blood / oxygen to meet this demand', 'Heart muscle is short of oxygen / respires anaerobically, causing pain'] },
