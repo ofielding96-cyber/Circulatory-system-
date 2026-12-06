@@ -2,7 +2,9 @@ import { h, openModal } from './dom.js';
 import { CHECKPOINTS, STOPS } from '../content/stops.js';
 import { HOTSPOTS, hotspotById } from '../content/hotspots.js';
 import { CHALLENGES, EXAM } from '../content/questions.js';
-import { VOCAB } from '../content/vocab.js';
+import { VOCAB, LAB_VOCAB, VOCAB_LEVEL, WORD_PARTS } from '../content/vocab.js';
+import { LAB_QUESTIONS } from '../content/treatments.js';
+import { levelTag } from './quiz.js';
 import { renderQuestion } from './quiz.js';
 import { computeProgress, checkpointStatus, BADGES, examSectionDone, invDone, challengeDone, certificateReady } from '../core/progress.js';
 import { printReport, downloadReport, openCertificate } from './report.js';
@@ -167,12 +169,13 @@ export function openJournal(app, startTab = 'observations') {
     },
     vocab() {
       const unlocked = new Set(HOTSPOTS.filter(x => store.data.hotspots[x.id]).flatMap(x => x.vocab));
+      if (LAB_QUESTIONS.some(q => store.answer(q.id))) LAB_VOCAB.forEach(k => unlocked.add(k));
       const keys = Object.keys(VOCAB).sort();
       const syl = !!app.settings.get('syllables');
       const tog = h('label', { class: 'small row', style: { gap: '6px' } }, h('input', { type: 'checkbox', class: 'switch', checked: syl, onchange: (e) => { app.settings.set('syllables', e.target.checked); show('vocab'); } }), 'Show syllable breakdowns (helps with saying and spelling)');
-      return h('div', {}, h('p', { class: 'muted' }, `${keys.filter(k => unlocked.has(k)).length} of ${keys.length} terms collected. Discover hotspots to unlock more.`), tog,
+      return h('div', {}, h('p', { class: 'muted' }, `${keys.filter(k => unlocked.has(k)).length} of ${keys.length} terms collected. Discover hotspots and use the Cardiovascular Lab to unlock more. Terms tagged “Beyond GCSE” are optional.`), tog,
         h('div', { class: 'vocab-grid' }, keys.map(k => unlocked.has(k)
-          ? h('div', { class: 'vocab-item' }, h('strong', {}, k), syl && SYLLABLES[k] ? h('span', { class: 'syl' }, ` (${SYLLABLES[k]})`) : null, h('br'), h('span', { class: 'small' }, VOCAB[k]))
+          ? h('div', { class: 'vocab-item' }, h('strong', {}, k), syl && SYLLABLES[k] ? h('span', { class: 'syl' }, ` (${SYLLABLES[k]})`) : null, ' ', VOCAB_LEVEL[k] && VOCAB_LEVEL[k] !== 'core' ? levelTag(VOCAB_LEVEL[k]) : null, h('br'), h('span', { class: 'small' }, VOCAB[k]), WORD_PARTS[k] ? h('div', { class: 'small muted' }, 'Word parts: ', WORD_PARTS[k]) : null)
           : h('div', { class: 'vocab-item locked' }, h('strong', {}, k), syl && SYLLABLES[k] ? h('span', { class: 'syl' }, ` (${SYLLABLES[k]})`) : null, h('br'), h('span', { class: 'small' }, 'Not yet discovered')))));
     },
     tasks() {
@@ -256,7 +259,7 @@ export function openJournal(app, startTab = 'observations') {
         h('div', { class: 'card', style: { marginTop: '12px' } }, h('h3', {}, 'Final expedition summary'), h('p', {}, SUMMARY_PROMPT),
           textBox(store, 'observations', 'summary', 7, 'Start at the vena cava…'),
           h('details', { class: 'more' }, h('summary', {}, 'Check your summary against a model sequence'),
-            h('p', { class: 'small' }, 'Vena cava → right atrium → (tricuspid valve) → right ventricle → (pulmonary valve) → pulmonary artery → capillaries in the lungs: oxygen diffuses in, carbon dioxide diffuses out → pulmonary vein → left atrium → (bicuspid valve) → left ventricle → (aortic valve) → aorta → arteries → arterioles → capillaries in body tissues: oxygen and glucose diffuse to cells, carbon dioxide diffuses into blood → venules → veins (many veins, such as those in the legs, have valves) → vena cava. A small proportion of blood leaving the aorta enters the coronary arteries to supply the heart muscle.'))));
+            h('p', { class: 'small' }, 'Vena cava → right atrium → (valve) → right ventricle → (valve) → pulmonary artery → capillaries in the lungs: oxygen diffuses in, carbon dioxide diffuses out → pulmonary vein → left atrium → (valve) → left ventricle → (valve) → aorta → arteries → arterioles → capillaries in body tissues: oxygen and glucose diffuse to cells, carbon dioxide diffuses into blood → venules → veins (many veins, such as those in the legs, have valves) → vena cava. A small proportion of blood leaving the aorta enters the coronary arteries to supply the heart muscle. (Valve names are not needed for GCSE.)'))));
     }
   };
   const body = h('div', {}, tabBar, panel);

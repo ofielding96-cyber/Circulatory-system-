@@ -1,5 +1,72 @@
 # Changelog
 
+## Version 3.1 – AQA curriculum compliance and scientific quality assurance
+
+Version 3.1 is a targeted compliance and accuracy release for AQA GCSE Biology 8461, 4.2.2.2–4.2.2.4, with supporting links to 4.2.2.6. It does not change the graphics. Every v3 feature is kept, and saved progress from v3 loads unchanged. The full audit, with every KEEP / ADAPT / RECLASSIFY / CORRECT / ADD / REMOVE decision, is in [docs/CURRICULUM_AUDIT.md](docs/CURRICULUM_AUDIT.md). The coverage matrix is in [docs/SPEC_COVERAGE.md](docs/SPEC_COVERAGE.md).
+
+### Curriculum classification and pathways
+- Every hotspot and every question is classified as **GCSE Core**, **Supporting context** or **Beyond GCSE**. Classification is per learning point: a hotspot about a named valve is Supporting context, while its question about backflow is GCSE Core. AQA marks nothing in these sections as Higher Tier, so no Higher Tier content was invented.
+- Level tags appear on hotspot cards, on every question (next to the AO tag), in the glossary and in the Lab.
+- New **pathway** choice (intro and Settings), independent of Express / Core / Full:
+  - **GCSE Expedition** (default) hides optional Beyond-GCSE hotspots;
+  - **Advanced Exploration** shows them.
+- Beyond-GCSE content never counts towards the progress percentage, checkpoint hotspot totals, the Keen Observer badge or the certificate.
+- New optional hotspots: papillary muscles and trabeculae carneae (Advanced Exploration only).
+
+### Scientific corrections
+- Wall thickness (atria, ventricles) is now explained by the **pressure needed to overcome resistance**, not by distance. This applies to hotspots, mark schemes, Investigation A and journal help.
+- Falling blood pressure along the circulation is explained by **resistance** (arterioles, capillaries).
+- Valves are described as **passive**: pushed open by a higher pressure behind and shut by a higher pressure in front. Semilunar valves open once ventricular pressure exceeds arterial pressure.
+- The septal defect question now gives a scenario with one stated direction (AO2), not an ambiguous "which way?".
+- Capillaries are described as the vessels specialised for exchange, with no absolute claims about arteries and veins.
+- White blood cells: several types with different jobs, and not every one does phagocytosis and antibody production. Platelets: clotting prevents excessive blood loss and reduces pathogen entry.
+- The field-task LV wall reading now matches Investigation A (8–12 mm). Both are labelled as typical values, not measurements of the model.
+- Valve names were removed from GCSE question stems and correct answers (they are Supporting context only).
+
+### Cardiovascular Treatment Lab (new)
+Open it from the **Lab** toolbar button, the checkpoint 8 (aorta and coronary) panel, the plaque hotspot or Investigation C. It has nine sections:
+1. **Coronary heart disease:** artery cross-sections (healthy / narrowed / stent) and a stents vs statins table. Statins slow fatty deposit and do not remove plaque quickly.
+2. **Faulty valves:** an animated valve in three states (normal / cannot open fully / cannot close fully), with an illustrative "blood moved forwards" meter. Stenosis and regurgitation are tagged as optional terms.
+3. **Replacement valves:** rotatable procedural mechanical (bileaflet) and biological (three-cusp) valves, a comparison of durability, clots, anticoagulants and further surgery, and an explicit "no single best valve".
+4. **Heart transplants:** donor heart, or heart and lungs, as a fictional patient pathway, with benefits, risks, rejection, immunosuppressants and monitoring.
+5. **Artificial hearts:** a simplified pump model; bridge to transplant or rest to aid recovery; risks (clots, infection, mechanical failure, power); TAH vs VAD as Supporting context.
+6. **Evaluate treatments:** a fictional patient, evidence sorting and an original 6-mark evaluation with indicative content and level descriptors. It is self-assessed, with no keyword marking.
+7. **Blood under the microscope and blood products:** genuine licensed micrographs (attributed and labelled "Real micrograph"), identification from unfamiliar photographs, plasma transport, and a blood-products benefits/risks evaluation (WS 1.5).
+8. **Blood-flow maths:** rate = volume ÷ time and its rearrangements, unit conversion, before/after narrowing from a table and graph, and an optional cardiac output question (formula supplied, Beyond GCSE). A note distinguishes flow rate from velocity.
+9. **Supporting module: risk factors (4.2.2.6):** an invented bar chart and scatter diagram, correlation vs causation and confounding variables.
+
+All patients are fictional, all data are invented and labelled as such, and nothing is individual medical advice.
+
+### Assessment
+- New **numeric** question type: number input with unit, tolerance, hint and worked solution; full marks first time, one mark fewer after a retry.
+- New exam section **G. Treating cardiovascular disease** (Full), including a 6-mark transplant vs artificial heart evaluation.
+- New checkpoint 8 question on faulty valves.
+- AO corrections: unfamiliar scenarios are AO2, and AO3 is kept for analysis and evaluation.
+- Lab sections count towards progress and the certificate in Core and Full. Express is a documented revision subset.
+- New badge: **Treatment Evaluator**. The report export includes Lab marks and written Lab answers.
+
+### Coronary consistency
+- The coronary stop is labelled as a **detour into a side branch** (navbar, minimap legend and tooltip, journal help). Only some blood leaving the aorta enters the coronary arteries.
+
+### Blood cells
+- The specimen inspector has a **📷 Real micrographs** tab, and its 3D cells are labelled "Simulated 3D model".
+
+### Vocabulary and accessibility
+- 20 new glossary terms with level tags, syllable breakdowns and word parts (e.g. *anti-* + *coagulate*). Lab terms unlock when the Lab is used.
+- Lab sections, charts and micrographs have text alternatives. The Lab uses the existing modal (keyboard focus trap, Esc to close), honours reduced motion and Pause biology, and adapts to narrow screens.
+
+### Investigations
+- A: the calliper values are typical reference values, not measured from the model.
+- C: labelled as an illustrative model that is not clinically validated. Links to the Lab.
+- All three note that they are not AQA required practicals.
+
+### Respiratory content
+- The pulmonary and alveolar environments are kept as they were. Trachea, bronchi and ventilation are intentionally allocated to the future **Respiratory Expedition**; no new respiratory content was added.
+
+### Testing
+- `npm test`: 14 static checks of the curriculum content. They check levels, AOs, no optional terms in GCSE correct answers, no distance-based wall explanations, no statin-removes-plaque claims, well-formed questions, numeric answers against worked solutions, unique ids and 4.2.2.4 coverage.
+- `tests/e2e/v31.cjs`: a headless browser test of the pathways, level tags, every Lab section, numeric marking, micrograph loading and attribution, 6-mark self-assessment, the coronary panel link, the specimen inspector and old-save compatibility.
+
 ## Version 3.0 – anatomical realism and immersion
 
 Version 3 refines version 2; it is not a rebuild. Every v2 feature is kept: the field tasks (including the leg-vein valve task), assessments, journal, investigations, hotspots, badges, progress, accessibility settings, Express/Core/Full modes and GitHub Pages compatibility. Saved progress carries over unchanged.

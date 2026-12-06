@@ -63,14 +63,14 @@ export class Minimap {
       const [x, y] = this.mapStop(st);
       const g = document.createElementNS(NS, 'g');
       g.setAttribute('class', 'mm-stop'); g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button');
-      g.innerHTML = `<circle cx="${x}" cy="${y}" r="5.5"/><text x="${x}" y="${y + 2.5}">${i + 1}</text><title>${st.name}</title>`;
+      g.innerHTML = `<circle cx="${x}" cy="${y}" r="5.5"/><text x="${x}" y="${y + 2.5}">${i + 1}</text><title>${st.name}${st.tube === 'cor' ? ' – side branch from the aorta' : ''}</title>`;
       g.addEventListener('click', () => this.travel(i));
       g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.travel(i); } });
       stopsG.append(g); return g;
     });
     container.append(svg, h('p', { class: 'mm-legend' },
       h('span', { class: 'sw', style: { background: OXY } }), ' oxygenated  ',
-      h('span', { class: 'sw', style: { background: DEOXY } }), ' deoxygenated'),
+      h('span', { class: 'sw', style: { background: DEOXY } }), ' deoxygenated  ', h('span', { class: 'sw dashed' }), ' coronary side branch (only some blood goes this way)'),
       h('p', { class: 'mm-note' }, 'Schematic only. Blue is a colour code – real deoxygenated blood is dark red. Heart drawn from the front, so its right side is on the left. Numbered stops: select to travel (unlocked stops only).'));
     this.refresh();
   }

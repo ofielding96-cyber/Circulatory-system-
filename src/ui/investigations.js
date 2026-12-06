@@ -33,6 +33,9 @@ export function openInvestigation(app, id) {
     viewerBox.append(h('p', { style: { padding: '12px' } }, 'The 3D model could not be displayed on this device, but you can still complete the activity using the information and data.'));
   }
   fn(app, viewer, side, m);
+  side.append(h('p', { class: 'small muted' }, id === 'C'
+    ? 'This is an illustrative model, not a clinically validated simulation. It is not an AQA required practical.'
+    : 'This virtual investigation supports the specification content. It is not an AQA required practical.'));
 }
 
 function predictionBox(app, id, prompt) {
@@ -90,6 +93,7 @@ function invA(app, viewer, side) {
   };
   callipers.rv = mkCal(cR.x - RRo, cR.x - RRi, 'Right ventricle wall ≈ 3–5 mm');
   callipers.lv = mkCal(cL.x + RLi, cL.x + RLo, 'Left ventricle wall ≈ 8–12 mm');
+  // NB the calliper labels give TYPICAL values for an adult heart; they are not measured from this simplified model.
   if (viewer) {
     viewer.addLabel('Left ventricle', anchor(cL.x, cL.y));
     viewer.addLabel('Right ventricle', anchor(-2.0, 0.1));
@@ -103,7 +107,7 @@ function invA(app, viewer, side) {
   const s0 = app.store.inv(id);
   if (s0.mRV) callipers.rv.grp.visible = true; if (s0.mLV) callipers.lv.grp.visible = true;
   side.append(
-    h('p', { class: 'small muted' }, 'Model: a slice across both ventricles, viewed from below. Proportions are simplified; the measurements given are typical approximate values for an adult heart.'),
+    h('p', { class: 'small muted' }, 'Model: a slice across both ventricles, viewed from below. Proportions are simplified. The calliper readings are TYPICAL values for an adult heart taken from reference data – they are not measured from this model.'),
     predictionBox(app, id, 'Which ventricle do you think will have the thicker wall? Why?'),
     h('div', { class: 'step' }, h('h4', {}, '2. Measure'), h('p', { class: 'small' }, 'Rotate the model and use the virtual callipers on each ventricle wall.'),
       h('div', { class: 'row' },
@@ -120,7 +124,7 @@ function invA(app, viewer, side) {
         ] }, app.store, { onDone: refresh })),
     h('div', { class: 'step' }, h('h4', {}, '4. Explain'),
       renderQuestion({ id: 'invA_q', type: 'short', ao: 'AO2', marks: 3, prompt: 'Explain why the left ventricle has a thicker muscular wall than the right ventricle.',
-        points: ['More muscle means it can contract with more force / generate higher pressure', 'The left ventricle pumps blood around the whole body (longer distance, more resistance)', 'The right ventricle only pumps blood to the nearby lungs; lower pressure avoids damaging the delicate lung capillaries'] }, app.store, { onDone: refresh })),
+        points: ['More muscle means it can contract with more force / generate higher pressure', 'The left ventricle must overcome the greater resistance of the vessels of the whole body (systemic circulation)', 'The right ventricle only pumps blood through the lungs, where resistance is lower; lower pressure also avoids damaging the delicate lung capillaries'] }, app.store, { onDone: refresh })),
     h('div', { class: 'step' }, h('h4', {}, 'Progress'), status));
   refresh();
 }
@@ -237,7 +241,7 @@ function invB(app, viewer, side) {
 }
 
 // ---------------------------------------------------------------- C
-function invC(app, viewer, side) {
+function invC(app, viewer, side, m) {
   const id = 'C', world = app.world;
   let narrowing = world.narrowing, stent = world.stent, exercise = false;
   // ---- model
@@ -338,7 +342,7 @@ function invC(app, viewer, side) {
       h('label', {}, 'Degree of narrowing: ', sliderOut), slider,
       h('div', { class: 'row' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Activity level' }, restBtn, exBtn)),
       mFlow.row, mSupply.row, mDemand.row, statusLine,
-      h('p', { class: 'small muted' }, 'The plaque in the 3D expedition changes too – visit the coronary artery to see it from inside.')),
+      h('p', { class: 'small muted' }, 'The plaque in the 3D expedition changes too – visit the coronary artery to see it from inside.'), h('button', { class: 'btn', onclick: () => { m && m.close(); app.openLab('chd'); } }, 'Compare treatments in the Cardiovascular Lab')),
     h('div', { class: 'step' }, h('h4', {}, '3. Treatments'),
       h('div', { class: 'row' }, stentBtn, h('button', { class: 'btn', onclick: runSim }, 'Statins: simulate 10 years')), simOut,
       h('table', { class: 'compare', style: { marginTop: '8px' } }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Stent'), h('th', {}, 'Statins'))),

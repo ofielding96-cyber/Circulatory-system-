@@ -1,4 +1,5 @@
 import { h } from './dom.js';
+import { LEVELS } from '../content/curriculum.js';
 
 // Renders any question type and records the pupil's response in the store.
 // Written answers are SELF-ASSESSED against indicative marking points – the
@@ -13,17 +14,18 @@ function seededShuffle(arr, seedStr) {
 }
 
 const aoTag = (q) => h('span', { class: 'tag ao' }, q.ao || 'AO1');
+export const levelTag = (lv) => lv && LEVELS[lv] ? h('span', { class: `tag lvl lvl-${lv}`, title: LEVELS[lv].desc }, LEVELS[lv].label) : null;
 const marksTag = (q) => q.marks ? h('span', { class: 'tag marks' }, `${q.marks} mark${q.marks > 1 ? 's' : ''}`) : null;
 
 export function renderQuestion(q, store, { onDone, compact = false } = {}) {
   const wrap = h('div', { class: `question q-${q.type}` });
-  wrap.append(h('div', { class: 'q-head' }, aoTag(q), marksTag(q)));
+  wrap.append(h('div', { class: 'q-head' }, aoTag(q), marksTag(q), levelTag(q.level)));
   wrap.append(h('p', { class: 'q-prompt' }, q.prompt));
   if (q.figure) wrap.append(h('div', { class: 'q-figure', html: q.figure }));
   const fb = h('div', { class: 'feedback', role: 'status', 'aria-live': 'polite' });
   const rec = () => store.answer(q.id) || {};
   const finish = (patch) => { store.setAnswer(q.id, { ...patch, done: true, max: q.marks || 1 }); onDone && onDone(q); };
-  const R = { mcq, order, match, short, extended }[q.type];
+  const R = { mcq, order, match, short, extended, numeric }[q.type];
   R && R();
   wrap.append(fb);
   return wrap;
@@ -149,7 +151,7 @@ export function renderQuestion(q, store, { onDone, compact = false } = {}) {
 
   function writing(extended) {
     const prev = rec();
-    const ta = h('textarea', { rows: extended ? 9 : (compact ? 3 : 4), 'aria-label': 'Your answer', placeholder: extended ? 'Plan first: heart → lungs → heart → arteries → capillaries → muscle cells. Then write in full sentences.' : 'Write your answer here…' });
+    const ta = h('textarea', { rows: extended ? 9 : (compact ? 3 : 4), 'aria-label': 'Your answer', placeholder: q.placeholder || (extended ? 'Plan first: heart → lungs → heart → arteries → capillaries → muscle cells. Then write in full sentences.' : 'Write your answer here…') });
     ta.value = prev.text || '';
     const wc = h('span', { class: 'wordcount' });
     const upd = () => { wc.textContent = `${ta.value.trim() ? ta.value.trim().split(/\s+/).length : 0} words`; };
@@ -184,7 +186,7 @@ export function renderQuestion(q, store, { onDone, compact = false } = {}) {
         if (r.score != null) markSel.value = r.score;
         scheme.append(h('div', { class: 'row' }, h('label', {}, 'My mark: ', markSel)));
         levelSel = lv;
-        scheme.append(h('div', { class: 'tip' }, 'Top-level answers link each structure to its function in a logical sequence, and use scientific words such as diffusion, concentration gradient, pressure and backflow.'));
+        scheme.append(h('div', { class: 'tip' }, q.tip || 'Top-level answers link each structure to its function in a logical sequence, and use scientific words such as diffusion, concentration gradient, pressure and backflow.'));
       }
       const save = h('button', { class: 'btn primary', type: 'button' }, 'Save self-assessment');
       const out = h('span', { class: 'saved' });
@@ -210,6 +212,31 @@ export function renderQuestion(q, store, { onDone, compact = false } = {}) {
       fb.textContent = ''; store.setAnswer(q.id, { text: ta.value }); build();
     });
     if (prev.done) build();
+  }
+  // Numeric answer (maths skills): a number, checked within a tolerance, then a worked solution.
+  function numeric() {
+    const prev = rec();
+    const inp = h('input', { type: 'text', inputmode: 'decimal', class: 'num-input', 'aria-label': `Your answer in ${q.unit}`, value: prev.value ?? '' });
+    const check = h('button', { class: 'btn primary', type: 'button' }, 'Check');
+    const work = h('div', { class: 'scheme', hidden: true }, h('strong', {}, 'Worked solution: '), q.working);
+    const reveal = h('button', { class: 'btn', type: 'button', hidden: true }, 'Show worked solution');
+    const lock = () => { inp.disabled = true; check.disabled = true; reveal.hidden = true; work.hidden = false; };
+    check.addEventListener('click', () => {
+      const v = Number(String(inp.value).replace(/,/g, '').replace(/[^\d.\-eE]/g, ''));
+      if (!inp.value.trim() || Number.isNaN(v)) { fb.className = 'feedback'; fb.textContent = 'Type a number first (the unit is already given).'; return; }
+      const r = rec(), attempts = (r.attempts || 0) + 1;
+      if (Math.abs(v - q.answer) <= (q.tolerance ?? 1e-9)) {
+        fb.className = 'feedback good'; fb.textContent = `✔ Correct: ${q.answer} ${q.unit}.`;
+        lock(); finish({ attempts, value: inp.value, correct: true, correctFirst: attempts === 1, score: attempts === 1 ? (q.marks || 1) : Math.max(0, (q.marks || 1) - 1) });
+      } else {
+        fb.className = 'feedback bad'; fb.textContent = '✘ Not quite. ' + (q.hint || 'Check which quantity you divide by, and the units (e.g. minutes → seconds).') + ' Try again.';
+        store.setAnswer(q.id, { attempts, value: inp.value });
+        if (attempts >= 2) reveal.hidden = false;
+      }
+    });
+    reveal.addEventListener('click', () => { lock(); fb.className = 'feedback'; fb.textContent = `Answer: ${q.answer} ${q.unit}.`; finish({ attempts: rec().attempts, value: inp.value, correct: false, score: 0 }); });
+    wrap.append(h('div', { class: 'row num-row' }, inp, h('span', { class: 'num-unit' }, q.unit), check, reveal), work);
+    if (prev.done) { lock(); fb.className = 'feedback' + (prev.correct ? ' good' : ''); fb.textContent = `Answer: ${q.answer} ${q.unit}.`; }
   }
   function short() { writing(false); }
   function extended() { writing(true); }

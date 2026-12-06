@@ -35,10 +35,10 @@ export const CHALLENGES = {
   c3: [
     { id: 'q3_1', type: 'order', ao: 'AO1', marks: 2, prompt: 'Put these structures in the order that blood passes through them, starting with blood returning from the body.',
       items: ['Vena cava', 'Right atrium', 'Right ventricle', 'Pulmonary artery', 'Lungs'] },
-    { id: 'q3_2', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'When the right ventricle contracts, which is correct?',
+    { id: 'q3_2', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'The right ventricle contracts and pushes blood into the pulmonary artery. Which is correct?',
       options: [
-        o('The tricuspid valve closes and the pulmonary valve opens', true, 'Correct – blood is pushed into the pulmonary artery and cannot flow back into the atrium.'),
-        o('The tricuspid valve opens and the pulmonary valve closes', false, 'That would push blood back into the atrium.'),
+        o('The valve between the right atrium and ventricle is closed, and the valve into the pulmonary artery is open', true, 'Correct – blood is pushed into the pulmonary artery and cannot flow back into the atrium. (These valves are called the tricuspid and pulmonary valves – you do not need these names for GCSE.)'),
+        o('The valve between the right atrium and ventricle is open, and the valve into the pulmonary artery is closed', false, 'That would push blood back into the atrium.'),
         o('Both valves open', false, 'Blood would flow back into the atrium.'),
         o('Both valves close', false, 'Blood could not leave the ventricle.')
       ] }
@@ -85,7 +85,7 @@ export const CHALLENGES = {
   ],
   c7: [
     { id: 'q7_1', type: 'short', ao: 'AO1', marks: 3, prompt: 'Explain why the wall of the left ventricle is thicker than the wall of the right ventricle.',
-      points: ['The left ventricle has more muscle, so it contracts with more force / produces higher pressure', 'because it pumps blood all around the body (a longer distance)', 'whereas the right ventricle only pumps blood to the lungs, which are close by (lower pressure avoids damaging lung capillaries)'] },
+      points: ['The left ventricle has more muscle, so it contracts with more force / produces higher pressure', 'needed to overcome the greater resistance of the systemic circulation / to pump blood through the vessels of the whole body', 'whereas the right ventricle only pumps blood through the lungs (pulmonary circuit), where resistance is lower (and high pressure could damage lung capillaries)'] },
     { id: 'q7_2', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'Maximum pressure in the left ventricle is about 120 mmHg and in the right ventricle about 25 mmHg. How many times higher is the pressure in the left ventricle?',
       options: [
         o('4.8 times', true, 'Correct: 120 ÷ 25 = 4.8.'),
@@ -102,7 +102,7 @@ export const CHALLENGES = {
         o('The pacemaker cells stop working', false, 'That affects heart rhythm.'),
         o('A pathogen infects the heart muscle', false, 'Coronary heart disease is a non-communicable disease.')
       ] },
-    { id: 'q8_2', type: 'match', ao: 'AO3', marks: 4, prompt: 'Evaluate the treatments. Decide whether each statement applies to stents, statins or both.',
+    { id: 'q8_2', type: 'match', ao: 'AO1', marks: 4, prompt: 'Decide whether each statement applies to stents, statins or both.',
       choices: ['Stents', 'Statins', 'Both'],
       pairs: [
         { left: 'Works immediately to restore blood flow', answer: 'Stents' },
@@ -116,6 +116,13 @@ export const CHALLENGES = {
         o('Every red blood cell passes through the coronary arteries on each circuit', false, 'Most blood continues along the aorta to the rest of the body.'),
         o('It is part of the pulmonary circulation', false, 'It branches from the aorta, not the pulmonary artery.'),
         o('It carries deoxygenated blood to the heart muscle', false, 'Coronary arteries carry oxygenated blood.')
+      ] },
+    { id: 'q8_4', type: 'mcq', ao: 'AO2', marks: 1, prompt: 'A heart valve has become stiff and cannot open fully. What is the most likely effect?',
+      options: [
+        o('Less blood can flow forwards through the valve with each beat, so the heart has to work harder', true, 'Correct – a valve that cannot open fully restricts forward flow. A valve that cannot close fully leaks, letting blood flow backwards. Faulty valves can be replaced with biological or mechanical valves.'),
+        o('Blood leaks backwards through the valve', false, 'That happens when a valve cannot CLOSE fully (a leaky valve).'),
+        o('The blood becomes deoxygenated', false, 'Oxygenation happens in the lungs, not at valves.'),
+        o('Heart rate falls to zero', false, 'The heart keeps beating, but pumps less efficiently.')
       ] }
   ],
   c9: [
@@ -183,7 +190,7 @@ export const EXAM = [
     { id: 'e_a4', type: 'mcq', ao: 'AO1', marks: 1, prompt: 'Where is the group of cells that controls the natural resting heart rate?',
       options: [o('Right atrium', true, 'Correct.'), o('Left atrium', false, 'It is on the right side.'), o('Left ventricle', false, 'It is in an atrium.'), o('Septum', false, 'It is in the right atrium wall.')] },
     { id: 'e_a5', type: 'mcq', ao: 'AO1', marks: 1, prompt: 'Which explains why the walls of arteries contain elastic fibres?',
-      options: [o('To stretch and recoil, maintaining blood flow between heartbeats', true, 'Correct.'), o('To allow diffusion of oxygen', false, 'Artery walls are too thick for diffusion; capillaries do this.'), o('To prevent backflow', false, 'That is the function of valves.'), o('To pump blood', false, 'The heart pumps blood.')] }
+      options: [o('To stretch and recoil, maintaining blood flow between heartbeats', true, 'Correct.'), o('To allow diffusion of oxygen', false, 'Capillaries are the vessels specialised for exchange; artery walls are too thick for this.'), o('To prevent backflow', false, 'That is the function of valves.'), o('To pump blood', false, 'The heart pumps blood.')] }
   ] },
   { id: 'secB', title: 'B. Sequencing blood flow', questions: [
     { id: 'e_b1', type: 'order', ao: 'AO1', marks: 3, prompt: 'Put these structures in the correct order to show one complete circuit of the double circulatory system, starting at the vena cava.',
@@ -235,5 +242,61 @@ export const EXAM = [
       ] }
   ] }
 ];
+
+// ---- Section G: treating cardiovascular disease (Full expedition) ----
+EXAM.push({ id: 'secG', title: 'G. Treating cardiovascular disease', questions: [
+  { id: 'e_g1', type: 'mcq', ao: 'AO1', marks: 1, prompt: 'Which statement about statins is correct?',
+    options: [o('They reduce blood cholesterol, which slows down the rate of fatty material deposit', true, 'Correct.'), o('They remove existing fatty material from the arteries immediately', false, 'Statins slow further build-up; they do not clear existing plaque quickly.'), o('They hold a narrowed artery open', false, 'That is a stent.'), o('They replace a faulty valve', false, 'Valves are replaced with biological or mechanical valves.')] },
+  { id: 'e_g2', type: 'short', ao: 'AO2', marks: 2, prompt: 'A valve between the left atrium and the left ventricle develops a leak. Explain why the person may become tired and breathless during exercise.',
+    points: ['Blood leaks backwards (into the atrium) when the ventricle contracts / less blood is pumped forwards into the aorta with each beat', 'so less oxygen is delivered to muscle cells (for aerobic respiration)'] },
+  { id: 'e_g3', type: 'match', ao: 'AO1', marks: 3, prompt: 'Replacement heart valves. Decide whether each statement usually applies to a mechanical valve or a biological valve.',
+    choices: ['Mechanical valve', 'Biological valve'],
+    pairs: [
+      { left: 'Usually lasts for many years without wearing out', answer: 'Mechanical valve' },
+      { left: 'Patient usually needs to take anticoagulant (anti-clotting) drugs for life', answer: 'Mechanical valve' },
+      { left: 'May wear out and need replacing after some years', answer: 'Biological valve' }
+    ] },
+  { id: 'e_g4', type: 'mcq', ao: 'AO1', marks: 1, prompt: 'After a heart transplant, why must the patient take immunosuppressant drugs?',
+    options: [o('To reduce the risk of the immune system rejecting the donor heart', true, 'Correct – the donor heart is recognised as foreign. Immunosuppressants reduce rejection but increase the risk of infections.'), o('To lower blood cholesterol', false, 'That is statins.'), o('To make the heart beat faster', false, 'Immunosuppressants act on the immune system.'), o('To prevent the heart valves leaking', false, 'They do not affect valves.')] },
+  { id: 'e_g5', type: 'numeric', ao: 'AO2', marks: 2, prompt: 'Blood flows through a coronary artery at 4.2 cm³ in 6 seconds. Calculate the rate of blood flow in cm³ per second.',
+    answer: 0.7, tolerance: 0.01, unit: 'cm³/s', working: 'Rate of blood flow = volume ÷ time = 4.2 cm³ ÷ 6 s = 0.7 cm³/s.' },
+  { id: 'e_g6', type: 'extended', ao: 'AO3', marks: 6, level: 'core', prompt: 'A patient has heart failure: their heart muscle is too weak to pump enough blood. Doctors are considering a heart transplant or an artificial heart. Evaluate these two treatments. Use the information in the Cardiovascular Lab. You should give a conclusion.',
+    points: [
+      'Transplant: a donor heart can work like a healthy heart for many years / patient may return to a near-normal life',
+      'Transplant: donor hearts are limited – the patient may wait a long time or never receive one',
+      'Transplant: risk of rejection, so immunosuppressant drugs are needed for life; these increase the risk of infections',
+      'Transplant: major surgery with risks (e.g. bleeding, infection); ongoing monitoring needed',
+      'Artificial heart: available without waiting for a donor / can keep the patient alive while waiting for a transplant',
+      'Artificial heart: no rejection of living tissue, so no need for strong immunosuppressants',
+      'Artificial heart: risks of blood clots (so anticoagulants are needed), infection, mechanical failure; may need an external power supply',
+      'Artificial heart: usually used short-term (bridge to transplant or to let the heart rest) rather than as a permanent replacement',
+      'A justified conclusion that weighs the benefits against the risks for this patient (e.g. artificial heart as a bridge until a donor heart is available)'
+    ],
+    levels: [
+      { level: 3, marks: '5–6', desc: 'A detailed evaluation of BOTH treatments, with benefits and risks of each clearly compared, and a conclusion that is justified using the comparison.' },
+      { level: 2, marks: '3–4', desc: 'Some benefits and risks are given for both treatments, or detailed points for one. A conclusion may be given but is not fully justified.' },
+      { level: 1, marks: '1–2', desc: 'Simple statements about one or both treatments, with little comparison and no justified conclusion.' },
+      { level: 0, marks: '0', desc: 'No relevant content.' }
+    ] }
+] });
+
+// ---- curriculum classification of every challenge and exam question ----
+// Default: GCSE Core. Exceptions are listed here.
+const Q_CLASS = {
+  q5_1: ['support', ['4.2.2.2c', '4.2.2.2f']], q6_2: ['support', ['4.2.2.2a']], q2_2: ['core', ['4.2.2.2f']], q9_3: ['core', ['4.2.2.2f']],
+  q1_1: ['core', ['4.2.2.3b']], q1_2: ['core', ['4.2.2.2e']], q2_1: ['core', ['4.2.2.2d']], q3_1: ['core', ['4.2.2.2a']], q3_2: ['core', ['4.2.2.2a']],
+  q4_1: ['core', ['4.2.2.2b']], q4_2: ['core', ['4.2.2.2a']], q5_2: ['core', ['4.2.2.2c']], q6_1: ['core', ['4.2.2.2b']],
+  q7_1: ['core', ['4.2.2.2a']], q7_2: ['core', ['4.2.2.2a']], q8_1: ['core', ['4.2.2.4a']], q8_2: ['core', ['4.2.2.4b']], q8_3: ['core', ['4.2.2.2b']],
+  q8_4: ['core', ['4.2.2.4c']], q9_1: ['core', ['4.2.2.2e']], q9_2: ['core', ['4.2.2.2e']],
+  e_a1: ['core', ['4.2.2.2b']], e_a2: ['core', ['4.2.2.3c']], e_a3: ['core', ['4.2.2.2e']], e_a4: ['core', ['4.2.2.2d']], e_a5: ['core', ['4.2.2.2e']],
+  e_b1: ['core', ['4.2.2.2a']], e_c1: ['core', ['4.2.2.2a', '4.2.2.2b']], e_d1: ['core', ['4.2.2.2e']], e_d2: ['core', ['4.2.2.2e']], e_d3: ['core', ['4.2.2.2e']],
+  e_e1: ['core', ['4.2.2.2b']], e_e2: ['core', ['4.2.2.4a']], e_e3: ['core', ['4.2.2.4b', '4.2.2.4e']], e_f1: ['core', ['4.2.2.2a', '4.2.2.2e']],
+  e_g1: ['core', ['4.2.2.4b']], e_g2: ['core', ['4.2.2.4c']], e_g3: ['core', ['4.2.2.4c', '4.2.2.4e']], e_g4: ['core', ['4.2.2.4d']],
+  e_g5: ['core', ['4.2.2.2f']], e_g6: ['core', ['4.2.2.4d', '4.2.2.4e']]
+};
+[...Object.values(CHALLENGES).flat(), ...EXAM.flatMap(sec => sec.questions)].forEach(q => {
+  const c = Q_CLASS[q.id] || ['core', []];
+  q.level = q.level || c[0]; q.spec = c[1];
+});
 
 export const ALL_EXAM_QUESTIONS = EXAM.flatMap(s => s.questions);

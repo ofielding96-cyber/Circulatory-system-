@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { h, openModal, toast } from './dom.js';
 import { MiniViewer } from './viewer3d.js';
+import { micrographGallery } from './micrographs.js';
 import { makeRBCGeometry, makeRBCMaterial, makeWBCGeometry, makePlateletGeometry, RBC_RADIUS } from '../world/cells.js';
 
 /**
@@ -74,12 +75,12 @@ const SPECIMENS = {
   },
   wbc: {
     name: 'White blood cell', size: 12, range: '10–15', sizeText: 'about 10–15 µm across (varies by type)',
-    facts: ['Has a nucleus (shown inside, purple).', 'Part of the immune system: some engulf pathogens (phagocytosis); others make antibodies or antitoxins.', 'Much less common than red blood cells.'],
+    facts: ['Has a nucleus (this model shows a lobed nucleus, like a phagocyte).', 'Part of the immune system. There are several types with different jobs: some engulf pathogens (phagocytosis); others produce antibodies or antitoxins. Not every white blood cell does all of these.', 'Much less common than red blood cells.'],
     labels: [['Nucleus', [0.12, 0.1, 0.15]], ['Cell membrane', [0, 0.78, 0]], ['Cytoplasm', [-0.5, -0.4, 0.3]]]
   },
   plt: {
     name: 'Platelet', size: 2.5, range: '2–3', sizeText: 'about 2–3 µm across',
-    facts: ['A small fragment of a cell – no nucleus.', 'Helps blood to clot at a wound, sealing it and stopping pathogens getting in.'],
+    facts: ['A small fragment of a cell – no nucleus.', 'Helps blood to clot at a wound. Clotting prevents excessive blood loss and reduces the entry of pathogens.'],
     labels: [['Cell fragment (no nucleus)', [0, 0.06, 0]]]
   }
 };
@@ -119,6 +120,8 @@ export function openSpecimens(app) {
     [...tabs.children].forEach(b => { const on = b.dataset.k === kind; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     viewer.pivot.clear(); viewer.clearLabels();
     info.innerHTML = '';
+    stage.hidden = kind === 'micro'; info.classList.toggle('wide-info', kind === 'micro');
+    if (kind === 'micro') { viewer.onFrame = null; info.append(micrographGallery()); return; }
     if (kind === 'all') {
       // true relative size: 1 µm = 0.0538 units (rbc radius 0.42 ↔ 3.9 µm)
       const u = (RBC_RADIUS * 2) / 7.8; // model units per micrometre
@@ -141,10 +144,10 @@ export function openSpecimens(app) {
     viewer.pivot.add(g);
     d.labels.forEach(([t, p]) => { const a = new THREE.Object3D(); a.position.fromArray(p); g.add(a); viewer.addLabel(t, a); });
     viewer.dist = 3.2;
-    info.append(h('h3', {}, d.name), h('p', { class: 'muted' }, `Real size: ${d.sizeText}. Shown magnified.`), h('ul', {}, d.facts.map(f => h('li', {}, f))));
+    info.append(h('span', { class: 'sim-badge' }, 'Simulated 3D model'), h('h3', {}, d.name), h('p', { class: 'muted' }, `Real size: ${d.sizeText}. Shown magnified.`), h('ul', {}, d.facts.map(f => h('li', {}, f))));
     viewer.onFrame = (dt) => { if (!app.world.bioPaused) g.rotation.y += dt * 0.3; };
   };
-  [['rbc', 'Red blood cell'], ['wbc', 'White blood cell'], ['plt', 'Platelet'], ['all', 'Compare sizes']].forEach(([k, t]) =>
+  [['rbc', 'Red blood cell'], ['wbc', 'White blood cell'], ['plt', 'Platelet'], ['all', 'Compare sizes'], ['micro', '📷 Real micrographs']].forEach(([k, t]) =>
     tabs.append(h('button', { class: 'seg-btn', role: 'tab', 'data-k': k, 'aria-selected': 'false', onclick: () => show(k) }, t)));
   show('rbc');
   return m;

@@ -3,6 +3,9 @@ import { ScaleHud } from './ui/scale.js';
 import { FieldTasks } from './ui/fieldtasks.js';
 import { EXPEDITIONS, expeditionOf } from './content/expeditions.js';
 import { openAnatomy } from './ui/anatomy.js';
+import { openTreatmentLab } from './ui/treatmentlab.js';
+import { LEVELS, PATHWAYS, pathwayOf } from './content/curriculum.js';
+import { levelTag } from './ui/quiz.js';
 import * as THREE from 'three';
 import { h, openModal, modalOpen, toast } from './ui/dom.js';
 import { STOPS, CHECKPOINTS, checkpointOf } from './content/stops.js';
@@ -161,6 +164,7 @@ export class App {
     $('btn-invest').addEventListener('click', () => openInvestigationMenu(this));
     $('btn-badges').addEventListener('click', () => this.openBadges());
     $('btn-anat').addEventListener('click', () => openAnatomy(this));
+    $('btn-lab').addEventListener('click', () => this.openLab());
     $('btn-settings').addEventListener('click', () => this.openSettings());
     $('btn-help').addEventListener('click', () => this.openHelp());
     $('btn-full').addEventListener('click', () => this.toggleFullscreen());
@@ -235,7 +239,11 @@ export class App {
     const ex = expeditionOf(this.store.data);
     // Express shows its key hotspots on the main route; extra (optional) stops keep all of theirs
     this.hotspots.stopFilter = null;
-    this.hotspots.idFilter = ex.hotspots ? new Set(HOTSPOTS.filter(x => ex.hotspots.includes(x.id) || (ex.stops && !ex.stops.includes(x.stop))).map(x => x.id)) : null;
+    // Curriculum pathway: the GCSE Expedition hides optional "Beyond GCSE" hotspots;
+    // Advanced Exploration shows them (they never count towards progress either way).
+    const adv = pathwayOf(this.store.data).id === 'advanced';
+    const ids = HOTSPOTS.filter(x => (adv || x.level !== 'beyond') && (!ex.hotspots || ex.hotspots.includes(x.id) || (ex.stops && !ex.stops.includes(x.stop) && x.level !== 'beyond'))).map(x => x.id);
+    this.hotspots.idFilter = new Set(ids);
     const first = this.modeStops()[0]; this.store.unlock(first);
     this.fieldTasks.include = new Set(ex.fieldTasks);
     if (announce) {
@@ -244,6 +252,15 @@ export class App {
       this.renderNavbar();
     }
   }
+
+  setPathway(id) {
+    if (!PATHWAYS[id] || pathwayOf(this.store.data).id === id) return;
+    this.store.data.pathway = id; this.store.save();
+    this.applyExpedition(false);
+    toast(`${PATHWAYS[id].name}: ${PATHWAYS[id].desc}`, 'info', 6500);
+    this.store.change('pathway');
+  }
+  openLab(section) { openTreatmentLab(this, section); }
 
   renderNavbar() {
     const bar = document.getElementById('navbar'); bar.innerHTML = '';
@@ -260,7 +277,7 @@ export class App {
         h('button', { class: 'btn', onclick: () => this.prev(), disabled: this.prevInMode(i) === null || this.flying, title: 'Previous stop (P)' }, '◀ Previous'),
         h('div', { class: 'nav-stop' }, this.flying
           ? [h('strong', {}, `Travelling to ${this.flightTarget?.name || ''}…`), h('span', {}, 'Following the flow of blood')]
-          : [h('strong', {}, pos >= 0 ? `Stop ${pos + 1} of ${ms.length}: ${st.name}` : `${st.name} (optional extra stop)`), h('span', {}, `${expeditionOf(this.store.data).name} expedition · drag or use arrow keys to look around`)]),
+          : [h('strong', {}, pos >= 0 ? `Stop ${pos + 1} of ${ms.length}: ${st.name}${st.tube === 'cor' ? ' (detour into a side branch)' : ''}` : `${st.name} (optional extra stop)`), h('span', {}, `${expeditionOf(this.store.data).name} expedition · drag or use arrow keys to look around`)]),
         h('button', { class: 'btn primary', onclick: () => this.next(), title: this.flying ? 'Skip the journey' : 'Next stop (N)' }, this.flying ? 'Skip ▶▶' : (nextSt ? `Next: ${nextSt.name} ▶` : 'Start new circuit ▶')));
     } else {
       const ctr = h('div', { class: 'free-ctrls' });
@@ -303,6 +320,7 @@ export class App {
       h('button', { class: 'btn primary', onclick: () => this.openChallenge(cp.id) }, chDone ? 'Review checkpoint challenge' : 'Start checkpoint challenge'),
       h('button', { class: 'btn', onclick: () => this.openJournal('observations') }, 'Record an observation'));
     if (cp.investigation) btns.append(h('button', { class: 'btn', onclick: () => openInvestigation(this, cp.investigation) }, `Investigation ${cp.investigation}`));
+    if (cp.id === 'c8') btns.append(h('button', { class: 'btn', onclick: () => this.openLab('chd') }, 'Cardiovascular Treatment Lab'));
     p.append(btns);
     // scene-based field task for this stop
     const ft = h('div', { class: 'ft-wrap' }); this.fieldTasks?.mount(ft, st.id); if (ft.childNodes.length) p.append(ft);
@@ -345,7 +363,7 @@ export class App {
       this.audio.speak(speakText, () => { listen.dataset.on = '0'; listen.textContent = '▶ Listen'; });
     } }, '▶ Listen');
     const top = h('div', { class: 'card-top' },
-      h('div', {}, h('span', { class: 'tag' }, `Checkpoint ${cp.n}`), def.ext ? h('span', { class: 'tag ext', title: 'This name or detail goes beyond the GCSE specification' }, 'Beyond GCSE') : null),
+      h('div', {}, h('span', { class: 'tag' }, `Checkpoint ${cp.n}`), levelTag(def.level)),
       h('button', { class: 'icon-btn', 'aria-label': 'Close information card', onclick: () => this.closeCard() }, '✕'));
     card.append(...[top, h('h2', { tabindex: '-1', id: 'card-title' }, def.title),
       h('div', { class: 'row' }, listen),
@@ -353,10 +371,11 @@ export class App {
       h('div', { class: 'card-sec sf' }, h('h4', {}, 'Structure → function'), h('p', {}, def.sf)),
       h('div', { class: 'card-sec' }, h('h4', {}, 'Key vocabulary'), h('div', { class: 'vocab' }, def.vocab.map(v => h('span', { title: VOCAB[v] || '' }, v)))),
       def.misconception ? h('div', { class: 'card-sec misc' }, h('h4', {}, 'Common misconception'), h('p', {}, def.misconception)) : null,
+      def.level !== 'core' ? h('p', { class: 'small level-note' }, LEVELS[def.level].desc, def.q.level === 'core' && def.level !== 'core' ? ' The quick-check question tests GCSE Core ideas and does not need the optional names.' : '') : null,
       def.action ? h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => {
         if (def.action.investigation) openInvestigation(this, def.action.investigation);
         if (def.action.stop) { const j = STOPS.findIndex(s => s.id === def.action.stop); this.store.unlock(j); this.closeCard(); this.nav.goToStop(j, 'auto'); }
-      } }, def.action.label)) : null,
+      } }, def.action.label), def.action2 && def.action2.lab ? h('button', { class: 'btn', onclick: () => { this.closeCard(); this.openLab(def.action2.lab); } }, def.action2.label) : null) : null,
       h('div', { class: 'card-sec' }, h('h4', {}, 'Quick check'), renderQuestion({ id: def.id + '_q', ...def.q, marks: def.q.type === 'short' ? (Number((def.q.prompt.match(/\((\d) marks?\)/) || [])[1]) || Math.min(3, def.q.points.length)) : 1 }, this.store, { compact: true }))].filter(Boolean));
     card.hidden = false;
     card.querySelector('#card-title').focus();
@@ -404,7 +423,8 @@ export class App {
         h('li', {}, 'Bright red cells = oxygenated blood; dark red cells = deoxygenated blood. Blood is never blue – blue appears only on the schematic map as a colour code.'),
         h('li', {}, 'Glowing blue-white and amber dots show the direction oxygen and carbon dioxide diffuse. They are illustrative – real molecules are invisible.'),
         h('li', {}, 'Nothing is to scale. Blood cells are drawn hugely enlarged so you can see them; vessels and chambers are simplified.'),
-        h('li', {}, 'Items tagged “Beyond GCSE” give extra names or detail that you do not need to learn for the exam.')),
+        h('li', {}, 'Every hotspot and question is tagged: “GCSE Core” (required for all pupils), “Supporting context” (helpful background – you do not need to memorise it) or “Beyond GCSE” (optional extra detail). Beyond-GCSE items appear only in the Advanced Exploration pathway and never count against your progress or score. AQA does not mark any of this content as Higher Tier only.'),
+        h('li', {}, 'The Lab button opens the Cardiovascular Treatment Lab: stents, statins, faulty and replacement valves, transplants, artificial hearts, blood under the microscope, blood-flow maths and risk factors.')),
       h('h3', {}, 'Saving'),
       h('p', {}, 'Progress saves automatically in this browser on this device. Use the journal’s “Export / print report” to keep a copy or hand in your work.'),
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => this.openIntro() }, 'Show the mission briefing again')));
@@ -427,6 +447,9 @@ export class App {
     const expSel = h('select', { id: 'set-exp' }, ...Object.values(EXPEDITIONS).map(ex => h('option', { value: ex.id }, `${ex.name} (${ex.time})`)));
     expSel.value = expeditionOf(this.store.data).id;
     expSel.addEventListener('change', () => { this.setExpedition(expSel.value); });
+    const pathSel = h('select', { id: 'set-path' }, ...Object.values(PATHWAYS).map(p => h('option', { value: p.id }, p.name)));
+    pathSel.value = pathwayOf(this.store.data).id;
+    pathSel.addEventListener('change', () => this.setPathway(pathSel.value));
     const qual = h('select', { id: 'set-quality' }, ...[['auto', 'Automatic'], ['high', 'High'], ['low', 'Low (older laptops)']].map(([v, t]) => h('option', { value: v }, t)));
     qual.value = s.get('quality');
     qual.addEventListener('change', () => { s.set('quality', qual.value); toast('Graphics quality changes after the page reloads – your progress is saved.', 'info'); reloadBtn.hidden = false; });
@@ -435,6 +458,7 @@ export class App {
     name.addEventListener('input', () => { this.store.data.name = name.value; this.store.save(); });
     const body = h('div', { class: 'settings-grid' },
       h('div', { class: 'set-row' }, h('label', { for: 'set-exp' }, 'Expedition length', h('small', {}, 'Express 15–20 min · Core 35–45 min · Full extended. Your progress is kept when you switch.')), expSel),
+      h('div', { class: 'set-row' }, h('label', { for: 'set-path' }, 'Pathway', h('small', {}, 'GCSE Expedition: everything you need. Advanced Exploration: adds optional Beyond-GCSE anatomy (never counted in your score).')), pathSel),
       h('div', { class: 'set-row' }, h('label', { for: 'set-quality' }, 'Graphics quality', h('small', {}, `Currently running: ${this.world.qualityName}. Low reduces cells, detail and resolution.`)), h('div', {}, qual, reloadBtn)),
       toggle('reducedMotion', 'Reduced motion', 'Fades instead of flights, gentler heartbeat movement.'),
       toggle('mouseLock', 'Use mouse lock in free exploration', 'Turn off to look around by dragging instead.'),
@@ -461,7 +485,12 @@ export class App {
       Object.values(EXPEDITIONS).map(ex => h('label', { class: 'exp-opt' },
         h('input', { type: 'radio', name: 'exp', value: ex.id, checked: expeditionOf(this.store.data).id === ex.id }),
         h('span', {}, h('strong', {}, `${ex.name} `), h('span', { class: 'muted small' }, ex.time), h('br'), h('span', { class: 'small' }, ex.desc)))));
+    const pathChoice = h('div', { class: 'exp-choice', role: 'radiogroup', 'aria-label': 'Pathway' },
+      Object.values(PATHWAYS).map(p => h('label', { class: 'exp-opt' },
+        h('input', { type: 'radio', name: 'path', value: p.id, checked: pathwayOf(this.store.data).id === p.id }),
+        h('span', {}, h('strong', {}, p.name), h('br'), h('span', { class: 'small' }, p.desc)))));
     const go = (mode) => {
+      this.store.data.pathway = pathChoice.querySelector('input:checked')?.value || 'gcse';
       this.store.data.name = name.value; this.store.data.introSeen = true;
       const pick = exSel.querySelector('input:checked')?.value || 'core';
       this.store.data.expedition = pick; this.store.save(); this.applyExpedition(false);
@@ -476,9 +505,11 @@ export class App {
         h('li', {}, '12 environments grouped into 9 checkpoints, from a vein in the leg, through the heart and lungs, to the capillaries of a working muscle.'),
         h('li', {}, 'Discover glowing hotspots, complete field tasks in the 3D scene and record observations in your field journal. The Full expedition adds three investigations.'),
         h('li', {}, 'Press V (or the Anatomy button) at any time to see where you are on an external model of the heart and circulation.'),
+        h('li', {}, 'Visit the Cardiovascular Treatment Lab (Lab button) to compare stents, statins, replacement valves, transplants and artificial hearts.'),
         h('li', {}, 'Earn badges for understanding – take your time.')),
       name,
       h('h3', { style: { margin: '14px 0 6px' } }, 'Choose your expedition'), exSel,
+      h('h3', { style: { margin: '14px 0 6px' } }, 'Choose your pathway'), pathChoice,
       h('div', { class: 'intro-modes' },
         h('button', { class: 'mode-card', onclick: () => go('guided') }, h('strong', {}, 'Guided field trip →'), 'Travel automatically between stops. Pause, look around and investigate at each one. Recommended first.'),
         h('button', { class: 'mode-card', onclick: () => go('free') }, h('strong', {}, 'Free exploration →'), 'Fly yourself with the keyboard and mouse. Valves only let you travel in the direction of blood flow!')),

@@ -38,7 +38,7 @@ export const CHECKPOINTS = [
     focus: 'Defining arteries and veins correctly.' },
   { id: 'c7', n: 7, title: 'Left ventricle', stops: ['lv'], circuit: 'Heart – left side',
     brief: 'The most muscular chamber of the heart. Feel the force as it contracts.',
-    focus: 'Wall thickness, the septum and semilunar valves.', investigation: 'A' },
+    focus: 'Wall thickness, the septum and the valve into the aorta.', investigation: 'A' },
   { id: 'c8', n: 8, title: 'Aorta & coronary artery', stops: ['aorta', 'coronary'], circuit: 'Systemic',
     brief: 'The largest artery. Just above the aortic valve, a side branch supplies the heart muscle itself – and here it is diseased.',
     focus: 'Arteries, coronary circulation and coronary heart disease.', investigation: 'C' },

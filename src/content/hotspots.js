@@ -3,7 +3,7 @@
 // 90 = right when facing the direction of flow) + rad (fraction of lumen radius).
 // anchor: attach to a generated structure instead (alveolus, fibre, ostium).
 // los:false = can be seen through translucent capillary walls.
-// ext:true = name/idea beyond the GCSE specification (labelled for pupils).
+// Curriculum level (core / support / beyond) is set per hotspot and per question in CLASS below.
 
 const mcq = (prompt, options, ao = 'AO1') => ({ type: 'mcq', prompt, options, ao });
 const short = (prompt, points, ao = 'AO1') => ({ type: 'short', prompt, points, ao });
@@ -37,7 +37,6 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_muscle_pump', stop: 'vein', tube: 'main', cp: 2.55, ang: 120, rad: 0.55,
     title: 'Squeezed by muscles',
-    ext: true,
     text: 'Leg veins run between skeletal muscles. Every few seconds the muscles contract and squeeze the vein: blood is pushed towards the heart and the valves ahead open. As the muscles relax, blood begins to fall back, so the valves close.',
     sf: 'Valves make sure that squeezing can only move blood one way – towards the heart. This helps blood return from the legs, against gravity, even though its pressure is low.',
     vocab: ['valve', 'vein', 'backflow'],
@@ -88,13 +87,13 @@ export const HOTSPOTS = [
   { id: 'h_ra', stop: 'ra', tube: 'main', cp: 8.4, ang: 300, rad: 0.75,
     title: 'Right atrium',
     text: 'An upper chamber with a relatively thin muscular wall. It receives deoxygenated blood from the vena cava and contracts to push it into the right ventricle.',
-    sf: 'Atria only pump blood a short distance into the ventricles below, so they need less muscle than the ventricles.',
+    sf: 'The atria only need to push blood into the ventricles next to them, which needs much less pressure than pumping blood out of the heart, so they have less muscle than the ventricles.',
     vocab: ['atrium', 'deoxygenated'],
     misconception: 'In diagrams the heart is drawn as if you are facing the person, so the RIGHT side of the heart appears on the LEFT of the page.',
     q: mcq('Why are the walls of the atria thinner than the walls of the ventricles?', [
-      o('Atria only pump blood a short distance, into the ventricles', true, 'Correct – less force is needed.'),
+      o('Atria only push blood into the ventricles, which needs much less pressure', true, 'Correct – less force is needed, so less muscle.'),
       o('Atria do not contain muscle', false, 'Atria are muscular – they contract – but have less muscle.'),
-      o('Atria carry oxygenated blood', false, 'The right atrium carries deoxygenated blood. Wall thickness relates to pumping distance and pressure.'),
+      o('Atria carry oxygenated blood', false, 'The right atrium carries deoxygenated blood. Wall thickness relates to the pressure the chamber must produce.'),
       o('Atria contain valves', false, 'Valve position is not the reason for wall thickness.')
     ], 'AO2') },
   { id: 'h_pacemaker', stop: 'ra', tube: 'main', cp: 7.6, ang: 25, rad: 0.72,
@@ -111,13 +110,12 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_tricuspid', stop: 'ra', tube: 'main', cp: 9.85, ang: 0, rad: 0.2,
     title: 'Tricuspid valve',
-    ext: true,
-    text: 'The valve between the right atrium and right ventricle has three flaps. Watch it: open while the atrium fills the ventricle, then snapping shut when the ventricle contracts.',
+    text: 'The valve between the right atrium and right ventricle has three flaps. Watch it: open while blood flows from the atrium into the ventricle, then pushed shut as the ventricle starts to contract and the pressure in the ventricle rises above the pressure in the atrium.',
     sf: 'It prevents blood flowing back into the atrium when the ventricle contracts. Its closing makes the first heart sound ("lub").',
     vocab: ['valve', 'atrioventricular valve', 'backflow'],
-    misconception: 'At GCSE you can simply call it a valve; the name "tricuspid" is extra detail.',
+    misconception: 'You do not need to learn the names of heart valves for GCSE – you can call it “the valve between the right atrium and right ventricle”. Valves are passive: they are pushed open or shut by differences in blood pressure.',
     q: mcq('When does this valve close?', [
-      o('When the right ventricle contracts', true, 'Correct – pressure in the ventricle rises and pushes the flaps shut, preventing backflow.'),
+      o('When the right ventricle starts to contract', true, 'Correct – pressure in the ventricle rises above the pressure in the atrium and pushes the flaps shut, preventing backflow.'),
       o('When the right atrium contracts', false, 'When the atrium contracts the valve is open, letting blood into the ventricle.'),
       o('When blood enters the vena cava', false, 'Think about which chamber is squeezing blood towards the valve from below.'),
       o('It never closes', false, 'Watch the flaps – they close every heartbeat.')
@@ -127,7 +125,7 @@ export const HOTSPOTS = [
   { id: 'h_rv', stop: 'rv', tube: 'main', cp: 11.75, anchor: 'window_rv',
     title: 'Right ventricle',
     text: 'This chamber pumps deoxygenated blood to the lungs through the pulmonary artery. Ridges of muscle line the inside wall. The round window cut through the wall here shows how thin the muscle is – you can see the yellow fatty outer surface of the heart close behind it.',
-    sf: 'Its wall is muscular but thinner than the left ventricle because the lungs are close to the heart and lower pressure avoids damaging the delicate lung capillaries.',
+    sf: 'Its wall is muscular but thinner than the left ventricle. The pulmonary circuit to the lungs has much less resistance to blood flow than the circuit to the rest of the body, so a lower pressure is enough – and lower pressure avoids damaging the delicate lung capillaries.',
     vocab: ['ventricle', 'pulmonary artery'],
     q: mcq('Where does the right ventricle pump blood to?', [
       o('The lungs', true, 'Correct – via the pulmonary artery.'),
@@ -137,7 +135,6 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_chordae', stop: 'rv', tube: 'main', cp: 10.6, ang: 200, rad: 0.55,
     title: 'Tendinous cords',
-    ext: true,
     text: 'The thin strings attached to the valve flaps are tendinous cords. They anchor the flaps to small muscles in the ventricle wall.',
     sf: 'They stop the valve flaps turning inside out when the ventricle contracts at high pressure.',
     vocab: ['valve'],
@@ -150,8 +147,7 @@ export const HOTSPOTS = [
     ], 'AO2') },
   { id: 'h_pulm_valve', stop: 'rv', tube: 'main', cp: 13.9, ang: 0, rad: 0.22,
     title: 'Pulmonary valve',
-    ext: true,
-    text: 'Three pocket-shaped (semilunar) flaps at the exit to the pulmonary artery. They open when the ventricle contracts and close as it relaxes.',
+    text: 'Three pocket-shaped (semilunar) flaps at the exit to the pulmonary artery. They are pushed open once the pressure in the contracting ventricle rises above the pressure in the artery, and are pushed shut when the ventricle relaxes and its pressure falls below the artery’s – so blood cannot flow back.',
     sf: 'Prevents blood flowing back from the pulmonary artery into the right ventricle. Semilunar valves closing make the second heart sound ("dub").',
     vocab: ['valve', 'semilunar valve'],
     q: short('Explain why the heart needs valves. (2 marks)', [
@@ -163,7 +159,7 @@ export const HOTSPOTS = [
   { id: 'h_pa', stop: 'pa', tube: 'main', cp: 16.0, ang: 0, rad: 0.45,
     title: 'Pulmonary artery',
     text: 'Carries blood from the right ventricle to the lungs. It is an artery because it carries blood AWAY from the heart – even though the blood is deoxygenated.',
-    sf: 'Like all arteries it has thick, muscular, elastic walls to withstand the pressure surges from the ventricle.',
+    sf: 'Like other arteries it has thick walls containing muscle and elastic fibres, to withstand the pressure surges from the ventricle.',
     vocab: ['pulmonary artery', 'artery', 'deoxygenated'],
     misconception: 'Not all arteries carry oxygenated blood. The pulmonary artery carries deoxygenated blood.',
     q: mcq('Which statement explains why the pulmonary artery is classed as an artery?', [
@@ -211,10 +207,10 @@ export const HOTSPOTS = [
     text: 'You are now inside a capillary. Its wall is a single layer of flattened endothelial cells – just one cell thick – and the lumen is so narrow that red blood cells pass in single file.',
     sf: 'One-cell-thick walls give a short diffusion distance. Red cells pressed against the wall are very close to the air in the alveoli. Blood flows slowly here, allowing more time for exchange.',
     vocab: ['capillary', 'diffusion'],
-    misconception: 'Gas exchange does not happen through artery or vein walls – they are too thick. It happens across capillary walls.',
+    misconception: 'Capillaries are the vessels specialised for exchange. Artery and vein walls are much thicker, so they are not adapted for exchanging substances with cells.',
     q: mcq('Which feature of a capillary most helps diffusion?', [
       o('Walls one cell thick', true, 'Correct – a short diffusion distance.'),
-      o('Thick elastic walls', false, 'That describes arteries – thick walls would slow diffusion.'),
+      o('Thick elastic walls', false, 'That describes arteries – a thick wall would make the diffusion distance longer.'),
       o('Valves', false, 'Capillaries do not have valves.'),
       o('A wide lumen', false, 'Capillaries have a very narrow lumen.')
     ]) },
@@ -281,7 +277,6 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_bicuspid', stop: 'la', tube: 'main', cp: 32.85, ang: 0, rad: 0.2,
     title: 'Bicuspid (mitral) valve',
-    ext: true,
     text: 'The valve between the left atrium and left ventricle has two flaps. Like the tricuspid valve, it is held by tendinous cords.',
     sf: 'Prevents backflow into the left atrium when the powerful left ventricle contracts.',
     vocab: ['valve', 'atrioventricular valve'],
@@ -318,23 +313,21 @@ export const HOTSPOTS = [
     ]) },
   { id: 'h_septum', stop: 'lv', tube: 'main', cp: 35.0, ang: 270, rad: 0.8,
     title: 'Septum',
-    ext: true,
     text: 'The muscular wall between the left and right sides of the heart. On the other side of this wall is the right ventricle.',
     sf: 'It keeps oxygenated and deoxygenated blood apart, so blood pumped to the body has as much oxygen as possible.',
     vocab: ['septum'],
-    q: mcq('A baby is born with a hole in the septum. Suggest why the baby may be short of energy.', [
-      o('Oxygenated and deoxygenated blood mix, so less oxygen reaches cells for respiration', true, 'Correct – less aerobic respiration releases less energy.'),
+    q: mcq('A baby is born with a hole in the septum between the ventricles. In this baby, some deoxygenated blood passes through the hole from the right ventricle into the left ventricle. Suggest why the baby may be short of energy.', [
+      o('Blood pumped to the body carries less oxygen, so cells carry out less aerobic respiration', true, 'Correct – deoxygenated blood mixes with oxygenated blood in the left ventricle, so less oxygen reaches body cells and less energy is released. (Not every hole in the septum works like this: in many, blood flows from the left side to the right instead, which has different effects.)'),
       o('The baby\'s blood cannot clot', false, 'Clotting depends on platelets.'),
       o('No blood reaches the lungs', false, 'Blood still reaches the lungs.'),
       o('The valves cannot open', false, 'The septum and valves are different structures.')
-    ], 'AO3') },
+    ], 'AO2') },
   { id: 'h_aortic_valve', stop: 'lv', tube: 'main', cp: 36.9, ang: 0, rad: 0.22,
     title: 'Aortic valve',
-    ext: true,
-    text: 'Three semilunar flaps at the entrance to the aorta. Watch them burst open as the left ventricle contracts.',
+    text: 'Three semilunar flaps at the entrance to the aorta. Watch them: they stay shut at the very start of each contraction, then are pushed open once the pressure in the left ventricle rises above the pressure in the aorta.',
     sf: 'Prevents backflow from the aorta into the left ventricle when the ventricle relaxes.',
     vocab: ['valve', 'semilunar valve'],
-    q: mcq('While the left ventricle contracts, the aortic valve is ___ and the bicuspid valve is ___.', [
+    q: mcq('While the left ventricle is pushing blood into the aorta, the valve leading into the aorta is ___ and the valve between the left atrium and left ventricle is ___.', [
       o('open; closed', true, 'Correct – blood is forced into the aorta and prevented from going back into the atrium.'),
       o('closed; open', false, 'Reverse it: the exit valve opens, the entry valve closes.'),
       o('open; open', false, 'Then blood would flow back into the atrium.'),
@@ -348,7 +341,7 @@ export const HOTSPOTS = [
     sf: 'It has very thick, elastic walls to withstand the highest blood pressure in the circulation.',
     vocab: ['aorta', 'artery', 'oxygenated'],
     q: mcq('Put these in order of blood pressure, highest first:', [
-      o('aorta → capillaries → vena cava', true, 'Correct – pressure falls as blood moves further from the left ventricle.'),
+      o('aorta → capillaries → vena cava', true, 'Correct – pressure falls along the circulation because the vessels resist blood flow; most of the fall happens in the narrow arterioles and capillaries.'),
       o('vena cava → capillaries → aorta', false, 'That is lowest first.'),
       o('capillaries → aorta → vena cava', false, 'Capillary pressure is lower than in the aorta.'),
       o('aorta → vena cava → capillaries', false, 'The vena cava has the lowest pressure.')
@@ -376,11 +369,11 @@ export const HOTSPOTS = [
       o('Blood in the chambers has no oxygen', false, 'Blood in the left chambers is oxygenated.'),
       o('Heart muscle does not need oxygen', false, 'Heart muscle respires aerobically all the time.'),
       o('The valves block it', false, 'Valves are not the reason.')
-    ], 'AO3') },
+    ], 'AO2') },
   { id: 'h_wbc', stop: 'aorta', tube: 'main', cp: 39.0, ang: 250, rad: 0.55,
     title: 'White blood cell (specimen)',
     text: 'Larger than a red blood cell, with a nucleus. White blood cells are part of the immune system. (Enlarged specimen.)',
-    sf: 'Some engulf pathogens (phagocytosis); others produce antibodies or antitoxins. Having a nucleus lets them make the proteins they need.',
+    sf: 'There are different types of white blood cell with different jobs: some engulf pathogens (phagocytosis); others produce antibodies or antitoxins. Not every white blood cell does all of these. Look at real micrographs in the specimen inspector.',
     vocab: ['white blood cell', 'pathogen', 'phagocytosis'],
     q: mcq('How can you tell a white blood cell from a red blood cell in a micrograph?', [
       o('It has a nucleus', true, 'Correct – mature red blood cells have no nucleus.'),
@@ -391,7 +384,7 @@ export const HOTSPOTS = [
   { id: 'h_platelet', stop: 'aorta', tube: 'main', cp: 39.3, ang: 120, rad: 0.55,
     title: 'Platelets (specimen)',
     text: 'Small fragments of cells, with no nucleus. They help blood to clot at the site of a wound.',
-    sf: 'A clot seals the wound, preventing blood loss and stopping pathogens entering.',
+    sf: 'A clot seals the wound, preventing excessive blood loss and reducing the entry of pathogens.',
     vocab: ['platelet', 'clot'],
     misconception: 'Platelets are not whole cells – they are fragments of larger cells.',
     q: mcq('What is the function of platelets?', [
@@ -415,9 +408,9 @@ export const HOTSPOTS = [
   { id: 'h_plaque', stop: 'coronary', tube: 'cor', cp: 3.45, ang: 0, rad: 0.0,
     title: 'Fatty plaque (coronary heart disease)',
     text: 'In coronary heart disease, layers of fatty material (including cholesterol) build up inside the coronary arteries, narrowing them. Try to fly past it!',
-    sf: 'The narrowed lumen reduces blood flow, so heart muscle receives less oxygen. This can cause chest pain or a heart attack.',
+    sf: 'The narrowed lumen reduces blood flow through the coronary artery, so the heart muscle receives less oxygen. The muscle cells cannot carry out enough aerobic respiration, which can cause chest pain; if the supply is cut off, heart muscle can be damaged (a heart attack).',
     vocab: ['coronary heart disease', 'plaque', 'cholesterol'],
-    action: { label: 'Open Investigation C', investigation: 'C' },
+    action: { label: 'Open Investigation C', investigation: 'C' }, action2: { label: 'Open the Cardiovascular Lab', lab: 'chd' },
     q: short('Explain how a build-up of fatty material in a coronary artery could cause a heart attack. (3 marks)', [
       'Fatty material narrows the coronary artery / lumen',
       'reducing blood flow to the heart muscle',
@@ -425,7 +418,7 @@ export const HOTSPOTS = [
     ], 'AO2') },
   { id: 'h_stent', stop: 'coronary', tube: 'cor', cp: 3.0, ang: 270, rad: 0.45,
     title: 'Stents',
-    text: 'A stent is a small mesh tube placed inside a narrowed artery and expanded to hold it open. Try one in Investigation C.',
+    text: 'A stent is a small mesh tube placed inside a narrowed artery and expanded to hold it open. Try one in Investigation C, and compare treatments in the Cardiovascular Lab.',
     sf: 'Keeps the coronary artery open so blood flow – and oxygen supply – to the heart muscle is restored quickly.',
     vocab: ['stent'],
     misconception: 'A stent treats the narrowed section, but does not remove the cause. Fatty material can still build up elsewhere.',
@@ -434,7 +427,7 @@ export const HOTSPOTS = [
       o('It must be taken as a tablet every day', false, 'That describes statins.'),
       o('It takes years to have an effect', false, 'Stents work immediately.'),
       o('It increases cholesterol', false, 'Stents do not affect cholesterol.')
-    ], 'AO3') },
+    ], 'AO1') },
   { id: 'h_statin', stop: 'coronary', tube: 'cor', cp: 2.9, ang: 60, rad: 0.45,
     title: 'Statins',
     text: 'Statins are drugs that reduce blood cholesterol levels. They are widely used to lower the risk of coronary heart disease.',
@@ -505,5 +498,64 @@ export const HOTSPOTS = [
       o('the left atrium', false, 'Deoxygenated blood from the body enters the right atrium.')
     ]) }
 ];
+
+// ---------------- Advanced Exploration only (Beyond GCSE) ----------------
+// Shown only in the Advanced Exploration pathway. They never count towards
+// GCSE progress, and no GCSE question needs these names.
+HOTSPOTS.push(
+  { id: 'h_papillary', stop: 'rv', tube: 'main', cp: 12.3, ang: 160, rad: 0.7,
+    title: 'Papillary muscles',
+    text: 'Small cone-shaped muscles rising from the ventricle wall. The tendinous cords run from their tips to the edges of the valve flaps between the atrium and ventricle. (Their number and position are simplified here.)',
+    sf: 'They contract with the ventricle, keeping the cords taut so the flaps cannot be pushed back into the atrium.',
+    vocab: ['valve'],
+    misconception: 'Papillary muscles do not open the valve. Valves open and close because of differences in blood pressure.',
+    q: mcq('A valve flap is pushed shut by blood pressure. What do the cords and papillary muscles stop happening?', [
+      o('The flap being pushed back too far, into the atrium', true, 'Correct – they stop the flap turning inside out, so the valve still prevents backflow.'),
+      o('The flap opening at all', false, 'The flaps still open when pressure in the atrium is higher than in the ventricle.'),
+      o('Blood entering the ventricle', false, 'Blood enters the ventricle through the open valve.'),
+      o('The heart beating', false, 'The heartbeat is started by the pacemaker cells.')
+    ], 'AO2') },
+  { id: 'h_trabeculae', stop: 'lv', tube: 'main', cp: 35.6, ang: 150, rad: 0.8,
+    title: 'Trabeculae carneae',
+    text: 'The ridges and bridges of muscle on the inside of the ventricle walls are called trabeculae carneae ("fleshy beams"). The septal wall is smoother. (Their pattern here is simplified.)',
+    sf: 'They are part of the ventricle’s muscular wall. Their exact roles are still studied; they are not needed for GCSE.',
+    vocab: ['ventricle', 'cardiac muscle'],
+    q: mcq('Which part of the heart wall contracts to pump blood out of the left ventricle?', [
+      o('The thick layer of cardiac muscle', true, 'Correct – the muscular wall (including these ridges) contracts to pump blood into the aorta.'),
+      o('The valves', false, 'Valves stop backflow; they do not pump.'),
+      o('The septum only', false, 'The whole muscular wall of the ventricle contracts.'),
+      o('The coronary arteries', false, 'These supply the muscle with blood; they do not pump.')
+    ], 'AO1') }
+);
+
+/**
+ * Curriculum classification of each hotspot.
+ *   level  – the hotspot's content and the structure's name;
+ *   qLevel – its quick-check question (often Core even when a name is only context);
+ *   spec   – AQA 8461 statements it supports (see content/curriculum.js).
+ */
+const CLASS = {
+  h_vein_valve: ['core', 'core', ['4.2.2.2e']], h_vein_wall: ['core', 'core', ['4.2.2.2e']], h_muscle_pump: ['support', 'core', ['4.2.2.2e']],
+  h_rbc: ['core', 'core', ['4.2.2.3b', '4.2.2.3c']], h_plasma: ['core', 'core', ['4.2.2.3a', '4.2.2.3b']], h_vena_cava: ['core', 'core', ['4.2.2.2b']],
+  h_ra: ['core', 'core', ['4.2.2.2a']], h_pacemaker: ['core', 'core', ['4.2.2.2d']], h_tricuspid: ['support', 'core', ['4.2.2.2a']],
+  h_rv: ['core', 'core', ['4.2.2.2a']], h_chordae: ['beyond', 'support', ['4.2.2.2a']], h_pulm_valve: ['support', 'core', ['4.2.2.2a']],
+  h_pa: ['core', 'core', ['4.2.2.2b']], h_artery_wall: ['core', 'core', ['4.2.2.2e']], h_double_circ: ['core', 'core', ['4.2.2.2a']],
+  h_alveolus: ['core', 'core', ['4.2.2.2c']], h_lung_cap: ['core', 'core', ['4.2.2.2c', '4.2.2.2e']], h_gas_exchange: ['core', 'core', ['4.2.2.2c']],
+  h_haemoglobin: ['core', 'core', ['4.2.2.3b']], h_pv: ['core', 'core', ['4.2.2.2b']], h_oxy_blood: ['core', 'core', ['4.2.2.2a']],
+  h_la: ['core', 'core', ['4.2.2.2a']], h_bicuspid: ['support', 'core', ['4.2.2.2a', '4.2.2.4c']], h_lv: ['core', 'core', ['4.2.2.2a']],
+  h_lv_wall: ['core', 'core', ['4.2.2.2a']], h_septum: ['core', 'core', ['4.2.2.2a']], h_aortic_valve: ['support', 'core', ['4.2.2.2a']],
+  h_aorta: ['core', 'core', ['4.2.2.2b', '4.2.2.2e']], h_elastic: ['core', 'core', ['4.2.2.2e']], h_coronary_opening: ['core', 'core', ['4.2.2.2b']],
+  h_wbc: ['core', 'core', ['4.2.2.3b', '4.2.2.3c']], h_platelet: ['core', 'core', ['4.2.2.3b']], h_coronary: ['core', 'core', ['4.2.2.2b', '4.2.2.4a']],
+  h_plaque: ['core', 'core', ['4.2.2.4a']], h_stent: ['core', 'core', ['4.2.2.4b']], h_statin: ['core', 'core', ['4.2.2.4b']],
+  h_heart_muscle: ['core', 'core', ['4.2.2.4a']], h_sys_cap: ['core', 'core', ['4.2.2.2e']], h_tissue_cells: ['support', 'support', ['4.2.2.2e']],
+  h_diffusion_tissue: ['core', 'core', ['4.2.2.2e']], h_cap_network: ['core', 'core', ['4.2.2.2e']],
+  h_papillary: ['beyond', 'beyond', ['4.2.2.2a']], h_trabeculae: ['beyond', 'beyond', ['4.2.2.2a']]
+};
+HOTSPOTS.forEach(hs => {
+  const c = CLASS[hs.id];
+  if (!c) throw new Error('Hotspot without curriculum classification: ' + hs.id);
+  hs.level = c[0]; hs.spec = c[2]; hs.q.level = c[1]; hs.q.spec = c[2];
+  hs.ext = hs.level === 'beyond'; // kept for older code paths
+});
 
 export const hotspotById = Object.fromEntries(HOTSPOTS.map(h => [h.id, h]));
