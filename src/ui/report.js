@@ -2,6 +2,7 @@ import { h, esc, openModal, toast } from './dom.js';
 import { STOPS, CHECKPOINTS } from '../content/stops.js';
 import { HOTSPOTS } from '../content/hotspots.js';
 import { CHALLENGES, EXAM } from '../content/questions.js';
+import { LAB_SECTIONS } from '../content/treatments.js';
 import { computeProgress, checkpointStatus, BADGES, challengeDone, invDone, certificateReady } from '../core/progress.js';
 import { OBS_PROMPTS, PREDICTIONS, SUMMARY_PROMPT } from './journal.js';
 
@@ -54,6 +55,11 @@ export function reportHTML(app) {
   ${EXAM.map(s => { const done = s.questions.filter(q => d.answers[q.id]?.done).length; const got = s.questions.reduce((a, q) => a + (d.answers[q.id]?.done ? (d.answers[q.id].score || 0) : 0), 0); const max = s.questions.reduce((a, q) => a + (q.marks || 1), 0); return `<tr><td>${esc(s.title)}</td><td>${done}/${s.questions.length}</td><td>${got}/${max}</td></tr>`; }).join('')}
   </tbody></table>
   ${EXAM.flatMap(s => s.questions.filter(q => q.type === 'short' || q.type === 'extended').map(q => answerBlock(d, q.id, q.prompt, `${s.title} (${q.marks} marks)`))).join('')}
+  <h2>Cardiovascular Treatment Lab</h2>
+  <table><thead><tr><th>Section</th><th>Answered</th><th>Marks</th></tr></thead><tbody>
+  ${LAB_SECTIONS.map(s => { const qs = s.questions.filter(q => q.level !== 'beyond'); const done = qs.filter(q => d.answers[q.id]?.done).length; const got = qs.reduce((a, q) => a + (d.answers[q.id]?.done ? (d.answers[q.id].score || 0) : 0), 0); const max = qs.reduce((a, q) => a + (q.marks || 1), 0); return `<tr><td>${esc(s.title)}</td><td>${done}/${qs.length}</td><td>${got}/${max}</td></tr>`; }).join('')}
+  </tbody></table>
+  ${LAB_SECTIONS.flatMap(s => s.questions.filter(q => q.type === 'short' || q.type === 'extended').map(q => answerBlock(d, q.id, q.prompt, `Lab: ${s.title} (${q.marks} marks)`))).join('')}
   <h2>Final expedition summary</h2><p><em>${esc(SUMMARY_PROMPT)}</em></p><div class="pr-answer">${esc(d.observations.summary || '')}</div>
   <p style="margin-top:20px;font-size:9pt">Written answers were self-assessed by the pupil against indicative marking points. Multiple-choice marks count first attempts.</p>`;
   return html;

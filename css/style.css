@@ -431,3 +431,52 @@ body.bio-paused #btn-pause { border-color: var(--warn); color: var(--warn); }
 .anat-lines line { stroke: #cfe3f0; stroke-width: 1.2; opacity: 0.85; }
 .anat-lines circle { fill: #cfe3f0; }
 .anat-viewer .viewer-labels { z-index: 2; }
+
+/* ---------- V3.1: curriculum levels ---------- */
+.tag.lvl { font-weight: 600; }
+.tag.lvl-core { border-color: var(--good); color: var(--good); }
+.tag.lvl-higher { border-color: #c39bff; color: #d9c2ff; }
+.tag.lvl-support { border-color: var(--accent-2); color: var(--accent-2); }
+.tag.lvl-beyond { border-color: var(--warn); color: var(--warn); border-style: dashed; }
+.level-note { color: var(--muted); border-left: 3px solid var(--line); padding-left: 8px; }
+.optional { color: var(--muted); }
+
+/* ---------- V3.1: Cardiovascular Treatment Lab ---------- */
+.lab-modal { width: min(1180px, 96vw); }
+.lab-layout { display: grid; grid-template-columns: 230px 1fr; gap: 14px; min-height: 60vh; }
+.lab-tabs { display: flex; flex-direction: column; gap: 4px; }
+.lab-tab { text-align: left; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); min-height: 40px; }
+.lab-tab.on { background: #0f3b3a; box-shadow: inset 3px 0 0 var(--accent); }
+.lab-tab .tick { color: var(--good); font-weight: 700; }
+.lab-main { min-width: 0; outline: none; }
+.lab-main .compare { margin: 10px 0; }
+.lab-viewer { height: 300px; position: relative; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.xs-row figure { margin: 0; text-align: center; }
+.xs-row svg { width: 120px; height: 120px; }
+.callout { background: #10263a; border-left: 4px solid var(--accent-2); padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+.callout.support { border-left-color: var(--accent-2); }
+.callout.formula { font-size: 1.05rem; border-left-color: var(--accent); }
+.card.patient { border-left: 4px solid var(--warn); }
+.valve-svg svg, .pump-svg svg { width: 100%; max-width: 360px; height: auto; background: #0b141d; border-radius: 8px; }
+.lab-meter .bar { height: 14px; background: #233343; border-radius: 7px; overflow: hidden; margin: 4px 0; }
+.lab-meter .bar span { display: block; height: 100%; background: linear-gradient(90deg, #c8202a, #ff6b5a); transition: width .4s; }
+.flow-steps li { margin: 4px 0; }
+svg.chart { width: 100%; max-width: 380px; height: auto; background: #0b141d; border-radius: 8px; display: block; margin: 6px 0; }
+.compare.narrow { width: auto; }
+.num-row { align-items: center; gap: 8px; }
+.num-input { width: 8em; background: #0b141d; border: 1px solid #33485c; border-radius: 8px; padding: 6px 8px; color: var(--text); font-size: 1rem; }
+.num-unit { color: var(--muted); }
+/* micrographs */
+.micro-fig { margin: 8px 0; position: relative; }
+.micro-fig img { width: 100%; max-width: 520px; border-radius: 8px; display: block; border: 1px solid var(--line); }
+.micro-fig figcaption { font-size: 0.85rem; margin-top: 4px; }
+.real-badge { display: inline-block; font-size: 0.75rem; background: #0f3b3a; border: 1px solid var(--accent); color: #fff; border-radius: 999px; padding: 1px 8px; margin-bottom: 4px; }
+.sim-badge { display: inline-block; font-size: 0.75rem; border: 1px dashed var(--muted); color: var(--muted); border-radius: 999px; padding: 1px 8px; }
+.attrib { color: var(--muted); margin: 2px 0 0; }
+.attrib a { color: var(--accent-2); }
+@media (max-width: 760px) { .lab-layout { grid-template-columns: 1fr; } .lab-tabs { flex-direction: row; flex-wrap: wrap; } }
+.dyslexia .lab-tab, .dyslexia .callout { letter-spacing: 0.03em; }
+.specimen-row:has(.wide-info) { grid-template-columns: 1fr; }
+.specimen-viewer[hidden] { display: none; }
+.mm-legend .sw.dashed { background: none; border-top: 2px dashed #ff6b6b; height: 0; vertical-align: middle; }

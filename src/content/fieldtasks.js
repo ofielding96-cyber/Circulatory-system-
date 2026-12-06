@@ -30,7 +30,7 @@ export const FIELD_TASKS = [
   {
     id: 'ft_wall', stops: ['rv', 'lv'], title: 'Probe the ventricle walls', kind: 'probe', targets: { rv: 'h_rv', lv: 'h_lv_wall' }, ao: 'AO3',
     how: 'Find the round window cut through the ventricle wall. Aim the probe (centre of the view) at it and press “Take reading”. Take one reading in the right ventricle and one in the left ventricle, and compare how deep each window is.',
-    readings: { rv: { mm: '3–5 mm', label: 'Right ventricle wall' }, lv: { mm: '10–15 mm', label: 'Left ventricle wall' } },
+    readings: { rv: { mm: '3–5 mm', label: 'Right ventricle wall' }, lv: { mm: '8–12 mm', label: 'Left ventricle wall' } },
     note: 'Readings are typical values for an adult heart, not measurements of this model.',
     q: { id: 'ft_wall_q', type: 'mcq', ao: 'AO3', marks: 1, prompt: 'Use your two readings. Which explanation is correct?',
       options: [

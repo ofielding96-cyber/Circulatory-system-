@@ -49,5 +49,61 @@ export const VOCAB = {
   'vein': 'A blood vessel that carries blood towards the heart. Thinner walls and a wider lumen than an artery; many veins (for example in the legs) have valves.',
   'vena cava': 'The largest vein; returns deoxygenated blood from the body to the right atrium.',
   'ventricle': 'A lower, muscular chamber of the heart that pumps blood out into an artery.',
-  'white blood cell': 'A cell of the immune system that defends the body against pathogens; it has a nucleus.'
+  'white blood cell': 'A cell of the immune system that defends the body against pathogens; it has a nucleus. There are several types with different jobs.',
+  // ---- Cardiovascular Treatment Lab terms (unlock when the Lab is used) ----
+  'anticoagulant': 'A drug that reduces blood clotting. It lowers the risk of clots but increases the risk of bleeding.',
+  'artificial heart': 'A mechanical pump used to keep a patient alive while waiting for a transplant, or to let the heart rest and recover.',
+  'biological valve': 'A replacement heart valve made from animal or human tissue. Usually no lifelong anticoagulants, but it may wear out.',
+  'blood product': 'A part of donated blood, such as red blood cells, platelets or plasma, given to a patient.',
+  'cardiovascular disease': 'Any disease of the heart or blood vessels, such as coronary heart disease.',
+  'causation': 'When a change in one variable is shown to cause a change in another (a mechanism is known).',
+  'correlation': 'When two variables change together. It does not on its own prove that one causes the other.',
+  'donor': 'A person who gives an organ or blood for someone else.',
+  'faulty valve': 'A heart valve that cannot open fully or cannot close fully (leaks), so the heart pumps less efficiently.',
+  'heart failure': 'When the heart cannot pump enough blood to meet the body’s needs.',
+  'immunosuppressant': 'A drug that reduces the activity of the immune system, lowering the risk of rejecting a transplant.',
+  'mechanical valve': 'A replacement heart valve made from synthetic materials. Very durable, but anticoagulants are usually needed for life.',
+  'micrograph': 'A photograph taken through a microscope.',
+  'rate of blood flow': 'The volume of blood flowing past a point per unit time: volume ÷ time (e.g. cm³/s).',
+  'rejection': 'When the immune system attacks a transplanted organ because it is recognised as foreign.',
+  'risk factor': 'Something linked to an increased rate of a disease, e.g. smoking or a diet high in saturated fat.',
+  'transplant': 'Moving an organ from a donor into a patient.',
+  // ---- optional (Beyond GCSE) ----
+  'stenosis': 'Optional term: narrowing of a valve so it cannot open fully.',
+  'regurgitation': 'Optional term: backflow through a valve that cannot close fully.',
+  'ventricular assist device': 'Optional term: a pump that helps a weak ventricle; the patient keeps their own heart.'
+};
+
+/** Lab terms unlock once any Lab question has been answered. */
+export const LAB_VOCAB = ['anticoagulant', 'artificial heart', 'biological valve', 'blood product', 'cardiovascular disease', 'causation', 'correlation', 'donor', 'faulty valve', 'heart failure', 'immunosuppressant', 'mechanical valve', 'micrograph', 'rate of blood flow', 'rejection', 'risk factor', 'transplant', 'stenosis', 'regurgitation', 'ventricular assist device'];
+
+/** Curriculum level of each term (default GCSE Core). */
+export const VOCAB_LEVEL = {
+  'atrioventricular valve': 'beyond', 'semilunar valve': 'beyond', 'stenosis': 'beyond', 'regurgitation': 'beyond', 'ventricular assist device': 'beyond',
+  'right atrium': 'core', 'oxyhaemoglobin': 'support', 'endothelium': 'support', 'urea': 'core', 'risk factor': 'support', 'correlation': 'support', 'causation': 'support'
+};
+
+/** Word parts (prefix / root / suffix) to help pupils decode scientific words. */
+export const WORD_PARTS = {
+  'biconcave': 'bi- (two) + concave (curved inwards)',
+  'haemoglobin': 'haemo- (blood) + globin (a protein)',
+  'oxyhaemoglobin': 'oxy- (oxygen) + haemoglobin',
+  'deoxygenated': 'de- (removed) + oxygen + -ated',
+  'phagocytosis': 'phago- (eat) + cyto- (cell) + -osis (process)',
+  'pulmonary artery': 'pulmo- (lung)',
+  'pulmonary vein': 'pulmo- (lung)',
+  'pulmonary circulation': 'pulmo- (lung)',
+  'cardiac muscle': 'cardi- (heart)',
+  'cardiovascular disease': 'cardio- (heart) + vascular (vessels)',
+  'coronary artery': 'corona (crown) – these arteries encircle the heart like a crown',
+  'immunosuppressant': 'immuno- (immune system) + suppress (hold down)',
+  'anticoagulant': 'anti- (against) + coagulate (clot)',
+  'transplant': 'trans- (across) + plant (put in)',
+  'micrograph': 'micro- (small) + -graph (picture)',
+  'atrioventricular valve': 'atrio- (atrium) + ventricular (ventricle)',
+  'semilunar valve': 'semi- (half) + lunar (moon) – half-moon-shaped flaps',
+  'capillary': 'capillus (Latin: hair) – hair-thin vessels',
+  'vena cava': 'Latin: hollow vein',
+  'alveolus': 'Latin: small cavity',
+  'systemic circulation': 'system – the whole body'
 };

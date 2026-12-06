@@ -1,3 +1,4 @@
 node_modules/
 .DS_Store
 # dist/ is committed on purpose: GitHub Pages serves the prebuilt bundle.
+tests/e2e/shots/
